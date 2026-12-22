@@ -53,7 +53,7 @@
       flags.push({ id: "round-trip", level: "high", text: "You are taking out about what you put in. An observer can pair the two by amount." });
     if (hoursSinceDeposit >= 0 && hoursSinceDeposit < 24) {
       const others = events.filter((e) => e[2] === token && e[1] === 0 && e[0] >= now - hoursSinceDeposit * 3600).length;
-      flags.push({ id: "too-soon", level: others < 5 ? "high" : "medium", text: `About ${others} public deposit(s) of this token are recorded since yours. Waiting lets more arrive.` });
+      flags.push({ id: "too-soon", level: others < 5 ? "high" : "medium", text: `Less than a day since your deposit: this snapshot records ${others} public deposit(s) of this token in that span before it ends. Waiting lets more arrive.` });
     }
     const level = flags.some((f) => f.level === "high") ? "stands out" : flags.length ? "be careful" : "blends in better";
     return { level, flags, sameAccounts: same.accounts, sameCount: same.count, candidateDeposits: cand.length };
