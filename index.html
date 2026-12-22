@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>BlendIn: will your AnomaPay withdrawal stand out?</title>
+<style>
+:root{--bg:#10131a;--card:#181d27;--line:#2a3242;--fg:#e9edf5;--mut:#9aa6bb;--acc:#7ee0c3;--bad:#ff8d7a;--mid:#ffd166}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,sans-serif}
+main{max-width:760px;margin:0 auto;padding:28px 18px 60px}h1{font-size:30px;line-height:1.2;margin:0 0 8px}h2{font-size:19px;margin:0 0 10px}
+.mut{color:var(--mut);font-size:14px}section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;margin:18px 0}
+label{display:block;font-size:14px;color:var(--mut);margin:0 0 4px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
+input,select,button{width:100%;padding:10px;border-radius:9px;border:1px solid var(--line);background:#0d1017;color:var(--fg);font:inherit}
+button{background:var(--acc);color:#06231b;font-weight:600;border:0;margin-top:14px;cursor:pointer}
+#verdict{font-size:24px;font-weight:700;margin:16px 0 6px}li{margin:6px 0}.high{color:var(--bad)}.medium{color:var(--mid)}.ok{color:var(--acc)}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{border-top:1px solid var(--line);padding:8px 6px;text-align:left;vertical-align:top}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.stats b{display:block;font-size:26px}a{color:var(--acc)}
+</style>
+</head>
+<body>
+<main>
+<h1>Will your AnomaPay withdrawal stand out?</h1>
+<p class="mut">AnomaPay hides transfers inside its shielded pool. Money going <em>in</em> and coming <em>out</em> is still public. Check your amount and timing before you withdraw. Everything runs in your browser: nothing you type is sent anywhere, and no wallet is needed.</p>
+
+<section>
+<h2>Check a withdrawal</h2>
+<div class="grid">
+<div><label for="token">Token</label><select id="token"></select></div>
+<div><label for="withdraw">Amount you will withdraw</label><input id="withdraw" inputmode="decimal" placeholder="e.g. 137.42"></div>
+<div><label for="deposit">Your deposit (optional)</label><input id="deposit" inputmode="decimal" placeholder="e.g. 137.42"></div>
+<div><label for="hours">Hours since you deposited (optional)</label><input id="hours" inputmode="decimal" placeholder="e.g. 2"></div>
+</div>
+<button id="go" type="button">Check</button>
+<div id="result" aria-live="polite"><div id="verdict"></div><ul id="flags"></ul><p class="mut" id="detail"></p></div>
+</section>
+
+<section>
+<h2>How big is the crowd?</h2>
+<p class="mut" id="window"></p>
+<div class="stats" id="stats"></div>
+<p id="match"></p>
+<h2>Amounts other people use</h2>
+<table id="popular"><thead><tr><th>Token</th><th>Amount</th><th>Distinct accounts (in or out)</th></tr></thead><tbody></tbody></table>
+<p class="mut">A common amount helps only if you can live with it. Splitting one odd amount into common ones, at different times, is better than one odd withdrawal. Several unusual-looking withdrawals to the same address can still be added up.</p>
+</section>
+
+<section>
+<h2>Who sees what</h2>
+<table>
+<tr><th>Step</th><th>Anyone reading the chain</th><th>AnomaPay's services</th></tr>
+<tr><td>Deposit (shield)</td><td class="high">Your address, the token, the amount, the time</td><td>Transaction details</td></tr>
+<tr><td>Transfer inside the pool</td><td class="ok">Not the sender, receiver, token or amount</td><td class="medium">The proving service temporarily sees sender, receiver, asset and amount. It cannot spend your funds.</td></tr>
+<tr><td>Withdraw (unshield)</td><td class="high">The receiving address, the token, the amount, the time</td><td>Transaction details</td></tr>
+</table>
+<p class="mut">Summarised from AnomaPay's <a href="https://docs.anoma.net/anoma-pay-privacy-guarantees" rel="noreferrer">privacy guarantees</a> and <a href="https://docs.anoma.net/anoma-pay-trust-model" rel="noreferrer">trust model</a> (read 22 December 2026). AnomaPay also states that its proving service applies KYC/AML checks and runs in third-party datacenters. Read the originals before relying on this table.</p>
+</section>
+
+<section>
+<h2>Method and limits</h2>
+<p class="mut">Data: the <code>Wrapped</code> and <code>Unwrapped</code> events of the <a href="https://github.com/anoma/anomapay-erc20-forwarder" rel="noreferrer">AnomaPay ERC20 forwarder</a> on BNB Smart Chain. Addresses are replaced with numbers before publishing and are never shown. Very small test amounts are left out. This is a snapshot, not a live feed, and it covers BNB Chain only. The checks are simple amount and timing heuristics: they do not break AnomaPay's cryptography, they cannot prove that two events belong together, and a "blends in better" result is not a guarantee of privacy. Independent project, not affiliated with AnomaPay or Anoma.</p>
+</section>
+</main>
+<script src="data.js"></script>
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
