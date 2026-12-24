@@ -47,7 +47,7 @@ The main page talks to public BNB Chain RPC nodes, for two things:
   half) or any missing range, the page counts the snapshot alone and says so. A six-hour gap is about 10 ranges.
 - **A check on those events.** One batch of `balanceOf` calls for the tokens in the snapshot, at the same block. The
   balance at the snapshot plus deposits minus withdrawals must equal it exactly, so an event a node leaves out does
-  not go unnoticed: on a mismatch only the snapshot is counted. If no node gives the balances, the page says the events
+  not go unnoticed if it moves a balance (events that cancel each other out would): on a mismatch only the snapshot is counted. If no node gives the balances, the page says the events
   were not checked.
 - **Pool share.** The USDT and USDC balances of the forwarder contracts (`bsc-rpc.publicnode.com`, or
   `bsc-dataseed.bnbchain.org`).
@@ -141,7 +141,7 @@ Opening the page contacts its web host and public RPC nodes (see [Use](#use)).
 ## Limits
 
 Address, amount and timing heuristics only. The browser trusts public nodes: the balance check
-catches an event left out, but not nodes that agree on a false story, nor who deposited. The heuristics do not break AnomaPay's cryptography and cannot prove that two events
+catches a left-out event that changes a balance, but not nodes that agree on a false story, nor who deposited. The heuristics do not break AnomaPay's cryptography and cannot prove that two events
 belong together, and a good result is not a guarantee. BNB Chain only. Without a successful live read the check is only
 as new as the last successful refresh. The pool share line is a size comparison, not a privacy measure. Sums of
 several deposits or withdrawals are not analysed. Whether your receiving address is linked to your depositing one is

@@ -102,8 +102,9 @@
   const readNewer = () => {
     if (newer?.ok && Date.now() - newer.at > 600000) reading = undefined;
     return (reading ||= window.LiveRead.read(D, (url, init) => fetch(url, init)).then((r) => {
-    newer = r;
-    if (r.ok) now = r; else reading = undefined;
+    // A failed re-read keeps the last good one, so the line under the result matches the data being counted.
+    if (r.ok) now = newer = r;
+    else { reading = undefined; if (!newer?.ok) newer = r; }
     drawCrowd();
     if (shown) render(shown);
   }));
