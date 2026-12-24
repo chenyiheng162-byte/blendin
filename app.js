@@ -57,7 +57,7 @@
     const days = (now.toTs - D.fromTs) / B.DAY;
     $("window").textContent = `Public AnomaPay events on BNB Chain, ${day(D.fromTs)} to ${day(now.toTs)} (${days.toFixed(1)} days, blocks ${D.fromBlock} to ${now.toBlock}).`;
     const age = Math.floor((Date.now() / 1000 - now.toTs) / B.DAY);
-    $("age").textContent = age >= 2 ? `The data counted here is ${age} days old. Newer deposits and withdrawals are not counted, so treat a good result with extra care.` : "";
+    $("age").textContent = age >= 2 ? `The data counted here is ${age} days old. Nothing after ${day(now.toTs)} is counted, so treat a good result with extra care.` : "";
     $("stats").replaceChildren();
     $("popular").tBodies[0].replaceChildren();
     const deps = now.events.filter((e) => e[1] === 0).length;
@@ -89,12 +89,12 @@
   let shown; // the plan whose result is on screen
   // "Now" is the end of the data being counted: the page knows nothing newer.
   const render = (plan) => {
-    window.BlendInWidget.show($("result"), now.events, plan, now.toTs);
-    const note = el("p", newer ? window.LiveRead.status(newer) : "Reading newer events from the chain; the result below may change.", "mut");
+    window.BlendInWidget.show($("result"), now.events, plan, now.toTs, newer || "reading");
+    const note = el("p", newer ? window.LiveRead.status(newer) : "Reading newer events from the chain; this result may change.", "mut");
     note.id = "livenote";
     const sameDay = el("p", window.LiveRead.recent(now, plan.token, plan.withdraw), "mut");
     sameDay.id = "sameday";
-    $("result").querySelector("p.mut").after(note, sameDay);
+    $("result").querySelector("p.counts").after(note, sameDay);
     showShare(plan);
   };
   // Read when the page loads. Pressing Check reads again after a failure or once the last read is ten minutes old.

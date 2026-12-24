@@ -7,14 +7,91 @@
     "be careful": ["Be careful", "medium"], "blends in better": ["Blends in better", "ok"] };
   const el = (tag, text, cls) => { const n = document.createElement(tag); if (text) n.textContent = text; if (cls) n.className = cls; return n; };
   const fmt = (x) => x.toLocaleString("en-US", { maximumFractionDigits: 6 });
+  const utc = (ts) => new Date(ts * 1000).toISOString().slice(0, 16).replace("T", " ") + " UTC";
+
+  // The one reason shown under the verdict: the first serious flag, else the first one. The full text is under "Why".
+  const REASONS = {
+    "same-address": "You are sending it back to the address that deposited it.",
+    "linked-address": "That address has a public transfer with your deposit address.",
+    "lone-match": "Only one account deposited this amount, so an observer looks there first.",
+    "round-trip": "You take out about what you put in, and few others put that much in.",
+    "no-match": "No single deposit counted here matches this amount.",
+    "few-matches": "Too few accounts deposited a matching amount.",
+    fingerprint: "The odd digits of this amount work like a serial number.",
+    "too-soon": "Less than a day has passed since your deposit.",
+  };
+  const reason = (flags) => {
+    const f = flags.find((x) => x.level === "high") || flags[0];
+    return f ? REASONS[f.id] : "Enough accounts deposited a matching amount. That is not a guarantee.";
+  };
+
+  // At most this many figures are drawn; above it one figure stands for several accounts.
+  const MOST = 40;
+  const SVG = "http://www.w3.org/2000/svg";
+  const shape = (tag, attributes) => {
+    const node = document.createElementNS(SVG, tag);
+    for (const [k, v] of Object.entries(attributes)) node.setAttribute(k, v);
+    return node;
+  };
+  const person = () => {
+    const svg = shape("svg", { viewBox: "0 0 12 20", width: "14", height: "23", fill: "currentColor", "aria-hidden": "true", focusable: "false" });
+    svg.append(shape("circle", { cx: "6", cy: "4", r: "3.5" }), shape("path", { d: "M0 20v-6a6 6 0 0 1 12 0v6z" }));
+    return svg;
+  };
+  // The number, one figure per account that deposited a matching amount, and the same in words.
+  function people(r, token, destination) {
+    const n = r.depositors, per = Math.max(1, Math.ceil(n / MOST)), drawn = Math.round(n / per);
+    // The colour of the verdict, or none when the crowd is not what is wrong (leaving after an hour, say).
+    const verdict = TITLES[r.level][1], tone = destination === "new" && n >= 3 && verdict !== "ok" ? "" : verdict;
+    const box = el("div", "", "crowd"), number = el("p"), big = el("b", String(n), tone);
+    number.style.margin = "8px 0 2px";
+    big.style.fontSize = "30px";
+    number.append(big, el("span", ` ${n === 1 ? "account" : "accounts"} deposited a matching amount of ${token}` +
+      (destination !== "new" ? ", but no crowd can hide this address." : n < 3 ? " (this check wants 3 or more)." : ".")));
+    box.append(number);
+    if (drawn) {
+      const row = el("div", "", tone ? "figures " + tone : "figures");
+      row.style.cssText = "display:flex;flex-wrap:wrap;gap:3px";
+      row.setAttribute("role", "img");
+      row.setAttribute("aria-label", per > 1 ? `${drawn} figures, each standing for about ${per} accounts`
+        : drawn === 1 ? "1 figure for 1 account" : `${drawn} figures, one per account`);
+      for (let i = 0; i < drawn; i++) row.append(person());
+      const words = per > 1 ? `One figure stands for about ${per} accounts.` : "One figure is one account.";
+      box.append(row, el("p", words, "mut legend"));
+    } else box.append(el("p", "No figures: no matching account in this data.", "mut legend"));
+    for (const p of box.querySelectorAll("p.legend")) p.style.margin = "2px 0";
+    return box;
+  }
+
+  // How far the counted data goes, in a few words. `live` is what LiveRead.read gave, "reading", or nothing.
+  function source(toTs, live) {
+    const days = Math.floor((Date.now() / 1000 - toTs) / B.DAY);
+    const text = live === "reading" ? `Saved data to ${utc(toTs)}. Reading newer events; this may change.`
+      : live && !live.ok ? `Live read failed: saved data only, to ${utc(toTs)}.`
+      : live ? `Read from the chain, to ${utc(toTs)}${live.checked ? "" : " (not checked against balances)"}.`
+      : `Data to ${utc(toTs)}.`;
+    return days >= 2 ? `${text} It is ${days} days old: treat a good result with extra care.` : text;
+  }
 
   // Render the review of `plan` into `box` and return it, so the host can decide what to do with its own button.
-  function show(box, events, plan, now) {
+  // In sight: verdict, one reason, one number with its figures, how far the data goes. The rest is under "Why".
+  function show(box, events, plan, now, live) {
     const r = B.review(events, plan, now);
+    const good = r.level === "blends in better";
+    const before = box.querySelector("details"), why = el("details");
+    const summary = el("summary", good ? "Why" : "Why, and what would be better");
+    summary.style.cssText = "cursor:pointer;font-weight:600;margin-top:10px;padding:6px 0";
+    // A redraw with newer data must not close what the reader opened, or lose the keyboard position.
+    if (before) why.open = before.open;
+    const focused = before && ["summary", "a.btn"].find((s) => document.activeElement === box.querySelector(s));
     const flags = el("ul");
     for (const f of r.flags) flags.append(el("li", f.text, f.level));
-    box.replaceChildren(el("div", TITLES[r.level][0], "verdict " + TITLES[r.level][1]), flags,
-      el("p", `Accounts that deposited a matching amount: ${r.depositors}. Similar withdrawals seen: ${r.sameCount} by ${r.sameAccounts} account(s).`, "mut"));
+    why.append(summary, ...(r.flags.length ? [flags] : []),
+      el("p", `Accounts that deposited a matching amount: ${r.depositors}. Similar withdrawals seen: ${r.sameCount} by ${r.sameAccounts} account(s).`, "mut counts"));
+    const lead = el("p", reason(r.flags), "reason");
+    lead.style.margin = "0";
+    box.replaceChildren(el("div", TITLES[r.level][0], "verdict " + TITLES[r.level][1]), lead,
+      people(r, plan.token, plan.destination), el("p", source(now, live), "mut source"), why);
 
     const options = r.level === "blends in better" ? [] : B.suggest(events, plan, now);
     const most = Math.max(0, ...options.map((o) => plan.withdraw - o.left)), thin = most < plan.withdraw / 2;
@@ -26,22 +103,24 @@
         list.append(el("li", text));
       }
       // Say how little of the amount has company, instead of presenting a small part as a solution.
-      box.append(el("b", thin
+      why.append(el("b", thin
         ? `The crowd is thin: only ${fmt(most)} of ${fmt(plan.withdraw)} ${plan.token} can leave in amounts that pass this check`
         : "Amounts that pass the same check"), list,
         el("p", "Parts sent to one address can still be added up, so use separate new addresses or take less." + (plan.hoursSinceDeposit < 24 ? " Wait at least a day first." : ""), "mut"));
     } else if (r.level !== "blends in better" && plan.destination === "new") {
-      box.append(el("p", "The data holds no smaller amount that passes the check. Keeping the money in the pool a while longer is the safer choice.", "mut"));
+      why.append(el("p", "The data holds no smaller amount that passes the check. Keeping the money in the pool a while longer is the safer choice.", "mut"));
     }
 
     if (r.level !== "blends in better")
-      box.append(el("p", "Paying someone? Do not withdraw: send to their Pay Address inside AnomaPay, and the amount never appears on the public chain.", "mut"));
+      why.append(el("p", "Paying someone? Do not withdraw: send to their Pay Address inside AnomaPay, and the amount never appears on the public chain.", "mut"));
 
     const first = options[0] && !thin ? options[0].parts[0] : plan.destination === "new" && r.level === "blends in better" ? plan.withdraw : undefined;
     const open = el("a", first ? `Copy ${fmt(first)} and open AnomaPay` : "Open AnomaPay", "btn");
     open.href = "https://anomapay.app/enter"; open.target = "_blank"; open.rel = "noopener noreferrer";
     if (first && navigator.clipboard) open.addEventListener("click", () => navigator.clipboard.writeText(String(first)).catch(() => {}));
-    box.append(open);
+    // With a good result the hand-off is in sight; otherwise it follows the reasons and the alternatives.
+    (good ? box : why).append(open);
+    if (focused) box.querySelector(focused).focus({ preventScroll: true });
     return r;
   }
 
@@ -53,18 +132,18 @@
   async function mount(box, plan) {
     const D = window.BLENDIN_DATA, L = window.LiveRead, mine = {};
     latest.set(box, mine);
-    const draw = (data, note) => {
-      const r = show(box, data.events, plan, data.toTs);
+    const draw = (data, state, note) => {
+      const r = show(box, data.events, plan, data.toTs, state);
       const lines = [note, L ? L.recent(data, plan.token, plan.withdraw) : ""].filter(Boolean).map((t) => el("p", t, "mut"));
-      box.querySelector("p.mut").after(...lines);
+      box.querySelector("p.counts").after(...lines);
       return r;
     };
-    const first = draw(D, L ? "Reading newer events from the chain..." : "");
+    const first = draw(D, L ? "reading" : undefined, L ? "Reading newer events from the chain..." : "");
     if (!L) return first;
     if (readAt && Date.now() - readAt > 600000) live = readAt = undefined;
     live ||= L.read(D, (url, init) => fetch(url, init)).then((r) => { if (r.ok) readAt = r.at; else live = undefined; return r; });
     const data = await live;
-    return latest.get(box) === mine ? draw(data, L.status(data)) : null;
+    return latest.get(box) === mine ? draw(data, data, L.status(data)) : null;
   }
   window.BlendInWidget = { show, mount };
 })();

@@ -92,9 +92,9 @@ try {
     for (const f of ['withdraw', 'deposit', 'hours']) await outline(q('#' + f));
   });
   for (const f of ['withdraw', 'deposit', 'hours']) await plain(q('#' + f));
-  await scene('s4b-result', 'It would stand out: the odd amount works like a serial number.', 6.5, async () => {
+  await scene('s4b-result', 'It would stand out: the same amount in and out, and few others put that in.', 6.5, async () => {
     await scrollTo(q('#result .verdict'), 14);
-    await outline(`document.querySelectorAll('#result li')[1]`);
+    await outline(q('#result .reason'));
   });
   await js(`document.querySelector('[data-example="same"]').click()`);
   if ((await verdict()) !== 'Changing the amount will not help') throw new Error('same verdict: ' + await verdict());
@@ -112,13 +112,16 @@ try {
   const [amount, accounts] = await js(`[document.getElementById('withdraw').value, document.getElementById('result').textContent.match(/matching amount: (\\d+)/)[1]]`);
   await scene('s5b-better', `Better: ${amount} USDT to a new address. ${accounts} accounts deposited that. Still a small crowd.`, 6, async () => {
     await scrollTo(q('#token'), 40);
-    await outline(q('#result .verdict'), '#7ee0c3');
+    await shot(1.5);
+    await scrollTo(q('#result .verdict'), 70);
+    await outline(q('#result .crowd'), '#7ee0c3');
   });
   await js(`document.querySelector('[data-example="odd"]').click()`);
   await until(`document.getElementById('poolshare') && !document.getElementById('poolshare').hidden`, 20);
   tag = `Live site, recorded ${today}`;
   const upTo = await js(`document.getElementById('livenote').textContent.match(/(\\d\\d:\\d\\d) UTC/)[1]`);
   await scene('s6-live', `Read live by your browser: events up to ${upTo} UTC, checked against balances.`, 7.5, async () => {
+    await js(`document.querySelector('#result details').open = true`);
     await scrollTo(q('#livenote'), 120);
     await outline(q('#livenote'), '#7ee0c3');
   });

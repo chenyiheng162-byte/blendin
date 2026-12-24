@@ -57,6 +57,10 @@ addresses and the block ranges. The ranges depend on the snapshot and the chain 
 never gets:** an amount, a destination choice, a Pay Address or anything else typed into the page. It can tell that
 someone opened BlendIn, which is itself a hint about that IP address. The demo withdraw screen makes no requests.
 
+The answer card shows the verdict, one reason, the number of accounts that deposited a matching amount (one figure per
+account; above 40 one figure stands for several, and the card says how many) and how far the data goes. The full
+reasons, the other amounts, the live-read line, the last day and week and the pool share are behind a "Why" disclosure.
+
 To put the warning on your own withdrawal screen (`demo/integrate.html` is this, working):
 
 ```html
@@ -74,7 +78,8 @@ To put the warning on your own withdrawal screen (`demo/integrate.html` is this,
 crowd of the last day and week. It resolves to the final review (`{ level, flags, depositors, ... }`), or `null` if the box has since
 been given another plan. A `Content-Security-Policy` on your page needs the three nodes in `RPCS` (`live.js`) in `connect-src`. Copy the files
 into your own app: do not load scripts from someone else's site into a wallet. Leave out `live.js` for no network
-requests at all, or call `BlendInWidget.show` as `demo/withdraw.js` does.
+requests at all, or call `BlendInWidget.show` as `demo/withdraw.js` does. To have `show` say how far a live read went, pass
+what `LiveRead.read` returned as its last argument, or `"reading"` while it runs.
 
 **Refresh `data.js` daily**, for example with a scheduled job that copies it from this repository and runs
 `scripts/verify.py` before you publish it. A copy older than about a day and a half is too far behind for the browser
