@@ -32,6 +32,7 @@ button{background:var(--acc);color:#06231b;font-weight:600;border:0;margin-top:1
 <label for="token">Token</label><select id="token"></select>
 <label for="withdraw">Amount to withdraw</label><input id="withdraw" inputmode="decimal" value="137.42">
 <label for="destination">Where will it go?</label><select id="destination"><option value="">Choose</option><option value="same">The address I deposited from</option><option value="linked">An address that has sent or received with it</option><option value="new">A new address with no link to it</option></select>
+<p class="mut" id="hint">Choose a destination to see the warning.</p>
 <div id="result" aria-live="polite"></div>
 <button id="confirm" type="button" disabled>Confirm withdrawal (demo)</button>
 <p class="mut" id="done"></p>

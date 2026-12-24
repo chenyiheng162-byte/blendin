@@ -67,7 +67,7 @@
     if (destination === "linked") flag("linked-address", "high", "The receiving address has a public transfer with your deposit address. An observer can follow it. Changing the amount does not help: use an address with no public link to it.");
     if (depositors === 1) flag("lone-match", "high", "Only one account deposited this amount (or up to 1% more) of this token in the data. An observer would look there first.");
     else if (depositors === 0) flag("no-match", "medium", deposit > 0 && withdraw <= deposit * 1.000001 && withdraw >= deposit * 0.99
-      ? "No single deposit in the data matches this amount. Yours is not in it: if you made it after the snapshot ends, it is public and may be the only match."
+      ? "No deposit of this amount is in the snapshot yet. A deposit made after it ends is still public, and yours may be the only match."
       : "No single deposit in the data matches this amount, so within this snapshot the amount alone points to nobody (newer deposits are not counted). Deposits that add up to it can still be matched.");
     else if (depositors < ENOUGH) flag("few-matches", "medium", `Only ${depositors} accounts deposited a matching amount.`);
     const digits = significantDigits(withdraw);
@@ -76,7 +76,7 @@
       flag("round-trip", "high", "You are taking out about what you put in, and few others deposited that much. An observer can pair the two by amount.");
     if (hoursSinceDeposit >= 0 && hoursSinceDeposit < 24) {
       const others = events.filter((e) => e[2] === token && e[1] === 0 && e[0] >= now - hoursSinceDeposit * 3600).length;
-      flag("too-soon", others < 5 ? "high" : "medium", `Less than a day since your deposit: this snapshot records ${others} public deposit(s) of this token in that span before it ends. Waiting lets more arrive.`);
+      flag("too-soon", others < 5 ? "high" : "medium", `Less than a day since your deposit. For scale, the last ${hoursSinceDeposit} hour(s) of the snapshot saw ${others} public deposit(s) of this token. Waiting lets more arrive.`);
     }
     const level = destination === "same" ? "exposed" : flags.some((f) => f.level === "high") ? "stands out" : flags.length ? "be careful" : "blends in better";
     return { level, flags, depositors, sameAccounts: same.accounts, sameCount: same.count };

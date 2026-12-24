@@ -47,8 +47,18 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{border-top:1px so
 <p class="mut">BlendIn never touches your funds: you withdraw in AnomaPay itself. See how a wallet could show this warning on its own screen in the <a href="demo/withdraw.html">demo withdraw screen</a>.</p>
 </section>
 
+<section id="paying">
+<h2>Paying someone? Do not withdraw at all</h2>
+<p>A transfer inside AnomaPay's pool does not show sender, receiver, token or amount on the public chain. Ask for their <b>Pay Address</b> and check it here before you send in AnomaPay.</p>
+<label for="payee">Their Pay Address</label><input id="payee" autocomplete="off" spellcheck="false" placeholder="Paste it here">
+<div class="grid"><button id="paycheck" type="button">Check address</button><button id="paysample" type="button" class="alt" style="margin-top:14px">Try a throwaway sample</button></div>
+<div id="payresult" aria-live="polite"></div>
+<p class="mut">Checked in your browser with AnomaPay's <code>@anomaorg/anoma-app-sdk</code> (format and checksum only, not who owns it). Your recipient needs AnomaPay, and AnomaPay's proving service still sees the transfer temporarily.</p>
+</section>
+
 <section>
 <h2>How big is the crowd?</h2>
+<p class="medium" id="age"></p>
 <p class="mut" id="window"></p>
 <div class="stats" id="stats"></div>
 <p id="match"></p>
@@ -77,6 +87,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{border-top:1px so
 <script src="data.js"></script>
 <script src="core.js"></script>
 <script src="widget.js"></script>
+<script src="demo/sdk.bundle.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

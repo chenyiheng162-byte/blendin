@@ -12,6 +12,7 @@
     const plan = { token: $("token").value, destination: $("destination").value, withdraw: Number($("withdraw").value.trim().replace(/,/g, "")) };
     const ready = plan.destination !== "" && plan.withdraw > 0 && Number.isFinite(plan.withdraw);
     $("done").textContent = "";
+    $("hint").hidden = ready;
     if (ready) window.BlendInWidget.show($("result"), D.events, plan, D.toTs);
     else $("result").replaceChildren();
     $("confirm").disabled = !ready;

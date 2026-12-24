@@ -29,6 +29,9 @@
       box.append(el("p", "The data holds no smaller amount that passes the check. Keeping the money in the pool a while longer is the safer choice.", "mut"));
     }
 
+    if (r.level !== "blends in better")
+      box.append(el("p", "Paying someone? Do not withdraw: send to their Pay Address inside AnomaPay, and the amount never appears on the public chain.", "mut"));
+
     const first = options[0] ? options[0].parts[0] : plan.destination === "new" && r.level === "blends in better" ? plan.withdraw : undefined;
     const open = el("a", first ? `Copy ${fmt(first)} and open AnomaPay` : "Open AnomaPay", "btn");
     open.href = "https://anomapay.app/"; open.target = "_blank"; open.rel = "noopener noreferrer";
