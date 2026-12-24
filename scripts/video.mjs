@@ -1,156 +1,174 @@
-// Narrated pitch video: drive the real page in headless Chrome, capture each step, encode with scripts/encode.swift.
-// Usage: node scripts/video.mjs out.mp4   (macOS: uses `say` for a synthetic voice, written to files, never played)
+// Demo video: drives the published site in headless Chrome, captures frames and joins them with ffmpeg.
+// Captions only, no audio. The numbers and verdicts on screen are whatever the live site shows that day;
+// the script stops if a verdict it captions has changed. Set CHROME and FFMPEG if they are elsewhere.
+// Needs Node 22 or later. Usage: node scripts/video.mjs [out.mp4]
 import { spawn, execFileSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { writeFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
-
-const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const out = resolve(process.argv[2] || 'pitch.mp4');
-const tmp = mkdtempSync(join(tmpdir(), 'blendin-'));
+const target_file = resolve(process.argv[2] || 'pitch.mp4');
+const TMP = mkdtempSync(join(tmpdir(), 'blendin-')), FR = TMP + '/frames';
+const SITE = 'https://chenyiheng162-byte.github.io/blendin/';
+mkdirSync(FR);
 const port = 20000 + (process.pid % 20000), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const NARRATION = [
-  'AnomaPay hides transfers in a shielded pool, but money going in and out is public. This page checks a withdrawal before you make it.',
-  'Put in 137.42 and take out 137.42 two hours later, and the amount works like a serial number. BlendIn says it would stand out.',
-  'It also offers other amounts that pass the same check. Change the amount to one of them, and wait two days.',
-  'Now it blends in better. One more click copies the amount and opens AnomaPay. BlendIn never touches your funds.',
-  'But send it back to the address you deposited from, and no amount can help. BlendIn asks where the money is going.',
-  'Paying someone? Then do not withdraw at all. BlendIn checks their Pay Address or payment link with the official SDK, and makes an AnomaPay payment link, so the payment stays inside the pool.',
-  'The numbers come from the forwarder contract on BNB Chain, from its first day. Scripts in the repository let you check them.',
-  'The same check drops into a withdraw screen, before the confirm button. This screen is a demo: the official SDK makes the Pay Address, and nothing is settled.',
-  'Simple heuristics with stated limits, not a privacy guarantee. An independent project for AnomaPay users.',
-];
-// The voice is made before the browser starts: `say` has stalled when run beside it.
-const voices = NARRATION.map((text, i) => {
-  const file = `${tmp}/n${i}.aiff`;
-  const speak = () => execFileSync('say', ['-v', 'Samantha', '-r', '180', '-o', file, text.replace(/AnomaPay/g, 'Anoma Pay')], { timeout: 60000 });
-  try { speak(); } catch { speak(); }
-  return { file, secs: Number(/estimated duration: ([\d.]+)/.exec(execFileSync('afinfo', [file]).toString())[1]) };
-});
-const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${tmp}/profile`,
-  '--mute-audio', '--disable-gpu', '--no-first-run', '--hide-scrollbars', 'about:blank'], { stdio: 'ignore' });
+const chrome = spawn(process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', `--remote-debugging-port=${port}`,
+  `--user-data-dir=${TMP}/profile`, '--mute-audio', '--disable-gpu', '--no-first-run', '--hide-scrollbars', 'about:blank'], { stdio: 'ignore' });
+const watchdog = setTimeout(() => { chrome.kill(); process.exit(2); }, 420000);
 try {
   let target;
-  for (let i = 0; i < 80 && !target; i++) {
-    await sleep(250);
-    target = await fetch(`http://127.0.0.1:${port}/json`).then((r) => r.json()).then((l) => l.find((t) => t.type === 'page')).catch(() => null);
-  }
-  const ws = new WebSocket(target.webSocketDebuggerUrl);
-  await new Promise((r) => (ws.onopen = r));
+  for (let i = 0; i < 100 && !target; i++) { await sleep(300); target = await fetch(`http://127.0.0.1:${port}/json`).then((r) => r.json()).then((l) => l.find((t) => t.type === 'page')).catch(() => null); }
+  const ws = new WebSocket(target.webSocketDebuggerUrl); await new Promise((r) => (ws.onopen = r));
   let id = 0; const wait = new Map();
   ws.onmessage = ({ data }) => { const m = JSON.parse(data); if (m.id) { wait.get(m.id)(m); wait.delete(m.id); } };
   const send = (method, params = {}) => new Promise((ok, no) => { wait.set(++id, (m) => (m.error ? no(new Error(m.error.message)) : ok(m.result))); ws.send(JSON.stringify({ id, method, params })); });
-  const js = async (expression) => { const r = await send('Runtime.evaluate', { expression, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; };
+  const js = async (expression) => { const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; };
+  const until = async (expr, secs) => { for (let i = 0; i < secs * 2; i++) { if (await js(expr).catch(() => false)) return true; await sleep(500); } return false; };
   await send('Page.enable');
-  await send('Emulation.setDeviceMetricsOverride', { width: 960, height: 540, deviceScaleFactor: 4 / 3, mobile: false });
-  const open = async (file) => { await send('Page.navigate', { url: pathToFileURL(resolve(file)).href }); await sleep(1500); };
+  await send('Emulation.setDeviceMetricsOverride', { width: 853, height: 480, deviceScaleFactor: 1.5, mobile: false });
+  const open = async (url) => { await send('Page.navigate', { url }); await sleep(800); await until('document.readyState === "complete"', 30); await sleep(500); };
 
-  const frames = [], audio = [], began = Date.now();
-  let clock = 0, caption = '';
+  const frames = []; let clock = 0, caption = '', tag = '';
   const shot = async (secs) => {
-    await js(`(()=>{let c=document.getElementById('cap');if(!c){c=document.createElement('div');c.id='cap';c.style.cssText='position:fixed;left:0;right:0;bottom:0;padding:12px 36px;background:rgba(0,0,0,.93);color:#fff;font:600 18px/1.35 system-ui;text-align:center;z-index:9';document.body.append(c)}c.textContent=${JSON.stringify(caption)};document.body.style.paddingBottom='400px'})()`);
+    await js(`(()=>{const mk=(i,css)=>{let c=document.getElementById(i);if(!c){c=document.createElement('div');c.id=i;c.style.cssText=css;document.body.append(c)}return c};
+      mk('vcap','position:fixed;left:0;right:0;bottom:0;height:88px;display:flex;align-items:center;justify-content:center;padding:0 34px;background:#000;border-top:2px solid #7ee0c3;color:#fff;font:600 20px/1.35 system-ui;text-align:center;z-index:99').textContent=${JSON.stringify(caption)};
+      mk('vtag','position:fixed;right:8px;bottom:5px;background:#000;color:#cfd6e4;border:1px solid #3a4560;border-radius:6px;padding:2px 8px;font:500 11px system-ui;z-index:100').textContent=${JSON.stringify(tag)};
+      document.body.style.paddingBottom='480px'})()`);
+    if (await js(`(()=>{const r=document.createRange();r.selectNodeContents(document.getElementById('vcap'));return r.getBoundingClientRect().height>40})()`)) throw new Error('caption wraps: ' + caption);
     const { data } = await send('Page.captureScreenshot', { format: 'png' });
-    const file = `${tmp}/${frames.length}.png`;
-    writeFileSync(file, Buffer.from(data, 'base64'));
-    frames.push({ file, at: clock });
-    clock += secs;
+    const file = `${FR}/${String(frames.length).padStart(3, '0')}.png`;
+    writeFileSync(file, Buffer.from(data, 'base64')); frames.push({ file, secs }); clock += secs;
   };
-  const scrollTo = async (selector, offset = 20) => {
-    const [from, to] = await js(`[scrollY, Math.max(0, scrollY + document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().top - ${offset})]`);
-    for (let i = 1; i <= 6; i++) { await js(`scrollTo(0, ${from + ((to - from) * i) / 6})`); await shot(0.1); }
+  const scrollTo = async (sel, offset = 16) => {
+    const [from, to] = await js(`[scrollY, Math.max(0, scrollY + (${sel}).getBoundingClientRect().top - ${offset})]`);
+    for (let i = 1; i <= 6; i++) { const k = i / 6, e = k * k * (3 - 2 * k); await js(`scrollTo(0, ${from + (to - from) * e})`); await shot(0.1); }
   };
-  const outline = async (selector) => js(`document.querySelector(${JSON.stringify(selector)}).style.outline='3px solid #fff'`);
-  const plain = async (selector) => js(`document.querySelector(${JSON.stringify(selector)}).style.outline=''`);
-  const type = async (field, value) => {
-    await outline('#' + field);
-    for (let i = 0; i <= value.length; i++) { await js(`document.getElementById('${field}').value=${JSON.stringify(value.slice(0, i))}`); await shot(i ? 0.18 : 0.3); }
-    await plain('#' + field);
+  const q = (s) => `document.querySelector(${JSON.stringify(s)})`;
+  const outline = (expr, c = '#ffd166') => js(`(()=>{const e=${expr};e.style.outline='3px solid ${c}';e.style.outlineOffset='3px'})()`);
+  const plain = (expr) => js(`(${expr}).style.outline=''`);
+  const verdict = () => js(`document.querySelector('#result .verdict').textContent`);
+  const scene = async (name, text, secs, actions) => {
+    caption = text; const start = clock;
+    await actions?.();
+    await shot(Math.max(0.5, secs - (clock - start)));
+    console.log(name, 'at', start.toFixed(1), 'len', (clock - start).toFixed(1));
   };
-  const choose = async (field, value) => {
-    await outline('#' + field); await shot(0.4);
-    await js(`(()=>{const e=document.getElementById('${field}');e.value=${JSON.stringify(value)};e.dispatchEvent(new Event('input',{bubbles:true}))})()`);
-    await shot(0.8); await plain('#' + field);
-  };
-  const click = async (selector) => { await outline(selector); await shot(0.6); await js(`document.querySelector(${JSON.stringify(selector)}).click()`); await plain(selector); await shot(0.3); };
-  // One scene: the narration starts with it, and it lasts at least as long as the voice.
-  const scene = async (actions) => {
-    const { file, secs } = voices[audio.length];
-    caption = NARRATION[audio.length];
-    const start = clock;
-    audio.push({ file, at: start + 0.2 });
-    await actions();
-    console.log(`scene ${audio.length}: ${frames.length} frames, ${Math.round((Date.now() - began) / 1000)} s`);
-    await shot(Math.max(1.5, start + secs + 0.7 - clock));
-  };
+  const today = new Date().toISOString().slice(0, 10);
 
-  await open('index.html');
-  await scene(async () => {});
-  await scene(async () => {
-    await scrollTo('#examples', 60);
-    await click('[data-example="odd"]');
-    await scrollTo('#withdraw', 40);
-    await scrollTo('#result', 10);
+  // Load the live page and wait for the live chain read to succeed.
+  let live = false;
+  for (let i = 0; i < 3 && !live; i++) {
+    await open(SITE);
+    await until(`/^(Counting|Live read failed)/.test(document.getElementById('livenote')?.textContent || '')`, 110);
+    const note = await js(`document.getElementById('livenote')?.textContent`);
+    console.log(note);
+    live = /add up to the contracts' balances\)/.test(note) && !/not checked/.test(note);
+  }
+  if (!live) throw new Error('live read did not succeed');
+  await until(`document.getElementById('poolshare') && !document.getElementById('poolshare').hidden`, 30);
+  console.log(await js(`document.getElementById('poolshare').textContent`));
+  console.log(await js(`document.getElementById('reuse').textContent`));
+  tag = `Live site, recorded ${today}`;
+  const shownReuse = await js(`document.getElementById('reuse').textContent.match(/^(\\d+) of (\\d+).*involving (\\d+) account/).slice(1)`);
+
+  await js(`scrollTo(0,0)`);
+  await scene('s1-title', 'A private payment has public doors: what goes into AnomaPay and what comes out.', 5);
+  const table = `[...document.querySelectorAll('section h2')].find(h=>h.textContent==='Who sees what').parentElement`;
+  await scene('s2-why', 'Anyone can read deposits and withdrawals: address, token, amount and time.', 6, async () => {
+    await scrollTo(table, 30);
+    const rows = `${table}.querySelectorAll('tr')`;
+    await outline(`${rows}[1]`, '#ff8d7a'); await outline(`${rows}[3]`, '#ff8d7a');
   });
-  await scene(async () => {
-    await js(`document.getElementById('result').querySelectorAll('ul')[1].scrollIntoView({block:'center'})`);
-    await shot(2.5);
-    const better = await js(`String(window.BlendIn.suggest(BLENDIN_DATA.events,{token:'USDT',destination:'new',withdraw:137.42,deposit:137.42},BLENDIN_DATA.toTs)[0].parts[0])`);
-    await scrollTo('#token', 40);
-    await type('withdraw', better);
-    await type('deposit', '');
-    await type('hours', '48');
-    await click('#go');
-    await scrollTo('#result', 120);
+  await scene('s3-reuse', `On chain: ${shownReuse[0]} of ${shownReuse[1]} withdrawals went back to a depositing address (${shownReuse[2]} accounts).`, 6.5, async () => {
+    await scrollTo(q('#window'), 50);
+    await outline(q('#reuse'));
   });
-  await scene(async () => {
-    await outline('#result a.btn');
+  await plain(q('#reuse'));
+  await js(`document.querySelector('[data-example="odd"]').click()`);
+  await until(`document.getElementById('poolshare') && !document.getElementById('poolshare').hidden`, 20);
+  if ((await verdict()) !== 'This would stand out') throw new Error('odd verdict: ' + await verdict());
+  tag = `Live site, ${today}. Example numbers`;
+  await scene('s4a-input', 'Example: put in 137.42, take out 137.42 two hours later, to a new address.', 5, async () => {
+    await scrollTo(q('#token'), 40);
+    for (const f of ['withdraw', 'deposit', 'hours']) await outline(q('#' + f));
   });
-  await scene(async () => {
-    await plain('#result a.btn');
-    await scrollTo('#token', 40);
-    await choose('destination', 'same');
-    await click('#go');
-    await scrollTo('#result', 120);
+  for (const f of ['withdraw', 'deposit', 'hours']) await plain(q('#' + f));
+  await scene('s4b-result', 'It would stand out: the odd amount works like a serial number.', 6.5, async () => {
+    await scrollTo(q('#result .verdict'), 14);
+    await outline(`document.querySelectorAll('#result li')[1]`);
   });
-  await scene(async () => {
-    await scrollTo('#paying', 10);
-    // A throwaway address typed in as if it were real, so the link buttons show. Nothing is opened.
-    await js(`document.getElementById('payee').value=window.AnomaDemo.payAddress()`);
-    await type('payamount', '12.5');
-    await click('#paycheck');
-    await scrollTo('#payamount', 40);
-    await shot(2);
+  await js(`document.querySelector('[data-example="same"]').click()`);
+  if ((await verdict()) !== 'Changing the amount will not help') throw new Error('same verdict: ' + await verdict());
+  await until(`document.getElementById('poolshare') && !document.getElementById('poolshare').hidden`, 20);
+  await scene('s5-same', 'Sending it back to the depositing address? No other amount can fix that.', 7, async () => {
+    await scrollTo(q('#token'), 14);
+    await outline(q('#destination'), '#ff8d7a');
+    await shot(1.8);
+    await scrollTo(q('#result .verdict'), 70);
   });
-  await scene(async () => {
-    await scrollTo('#window', 70);
-    await shot(3);
-    await scrollTo('#match', 30);
+  await plain(q('#destination'));
+  await js(`document.querySelector('[data-example="better"]').click()`);
+  if ((await verdict()) !== 'Blends in better') throw new Error('better verdict: ' + await verdict());
+  await until(`document.getElementById('poolshare') && !document.getElementById('poolshare').hidden`, 20);
+  const [amount, accounts] = await js(`[document.getElementById('withdraw').value, document.getElementById('result').textContent.match(/matching amount: (\\d+)/)[1]]`);
+  await scene('s5b-better', `Better: ${amount} USDT to a new address. ${accounts} accounts deposited that. Still a small crowd.`, 6, async () => {
+    await scrollTo(q('#token'), 40);
+    await outline(q('#result .verdict'), '#7ee0c3');
   });
-  await open('demo/withdraw.html');
-  await scene(async () => {
-    await shot(2);
-    await scrollTo('#withdraw', 90);
-    await choose('destination', 'new');
-    await scrollTo('#result', 10);
-    await shot(2);
-    await scrollTo('#confirm', 330);
+  await js(`document.querySelector('[data-example="odd"]').click()`);
+  await until(`document.getElementById('poolshare') && !document.getElementById('poolshare').hidden`, 20);
+  tag = `Live site, recorded ${today}`;
+  const upTo = await js(`document.getElementById('livenote').textContent.match(/(\\d\\d:\\d\\d) UTC/)[1]`);
+  await scene('s6-live', `Read live by your browser: events up to ${upTo} UTC, checked against balances.`, 7.5, async () => {
+    await scrollTo(q('#livenote'), 120);
+    await outline(q('#livenote'), '#7ee0c3');
   });
-  await scene(async () => {
-    await open('index.html');
-    await scrollTo('section:last-of-type', 60);
+  await plain(q('#livenote'));
+  console.log('livenote', await js(`document.getElementById('livenote').textContent`));
+  console.log('poolshare', await js(`document.getElementById('poolshare').textContent`));
+  await scene('s7-pay', 'Paying someone? Use their Pay Address instead. The money stays in the pool.', 9, async () => {
+    tag = `Live site, ${today}. Throwaway demo address`;
+    await scrollTo(q("#paying"), 10);
+    await js(`document.getElementById('payee').value=AnomaDemo.payAddress();document.getElementById('payamount').value='12.5'`);
+    await shot(1.5);
+    await js(`document.getElementById('paycheck').click()`);
+    if (!/Payment link ready/.test(await js(`document.getElementById('payresult').textContent`))) throw new Error('no link');
+    tag = `Live site, ${today}. Throwaway demo address`;
+    await scrollTo(q('#payee'), 40);
+    await outline(q('#payresult p'), '#7ee0c3');
   });
 
-  writeFileSync(`${tmp}/manifest.json`, JSON.stringify({ width: 1280, height: 720, duration: clock, frames, audio }));
-  execFileSync('swift', [resolve('scripts/encode.swift'), `${tmp}/manifest.json`, out], { stdio: 'inherit' });
-  if (process.env.FRAMES) frames.forEach((f, i) => writeFileSync(`${process.env.FRAMES}/${String(i).padStart(3, '0')}.png`, execFileSync('cat', [f.file], { maxBuffer: 1e8 })));
+  // The eight lines: real output of curl on the published demo page.
+  const cmd = `curl -s ${SITE}demo/integrate.html | sed -n '/<div id="blendin">/,$p'`;
+  const out = execFileSync('/bin/sh', ['-c', cmd], { timeout: 40000 }).toString().trimEnd();
+  console.log(out);
+  if (out.split('\n').length !== 8) throw new Error('not 8 lines');
+  await send('Page.navigate', { url: 'about:blank' }); await sleep(800);
+  await js(`document.body.style.cssText='margin:0;background:#10131a;color:#e9edf5';const p=document.createElement('pre');p.style.cssText='margin:0;padding:60px 16px;font:11.5px/2.3 ui-monospace,Menlo,monospace;white-space:pre';const c=document.createElement('div');c.style.color='#7ee0c3';c.textContent='$ '+${JSON.stringify(cmd)};const o=document.createElement('div');o.style.marginTop='14px';o.textContent=${JSON.stringify(out)};p.append(c,o);document.body.append(p);1`);
+  tag = `Real command output, ${today}`;
+  if (await js('document.documentElement.scrollWidth > innerWidth')) throw new Error('code is cut off');
+  await scene('s8-code', 'For wallets: copy four script files and add these eight lines of HTML.', 7);
+  await open(SITE + 'demo/integrate.html');
+  if (!await until(`/Counting public events up to/.test(document.getElementById('blendin').textContent)`, 110)) throw new Error('integrate live read failed');
+  tag = `Live demo page, ${today}: no wallet, no transaction`;
+  if (!/^Be careful/.test(await js(`document.querySelector('#blendin .verdict').textContent`))) throw new Error('widget verdict changed');
+  await scene('s9-widget', 'Those lines running. Not told when or what you put in, it says "Be careful".', 6.5, async () => {
+    await outline(q('#blendin .verdict'), '#7a5300');
+  });
+  await open(SITE);
+  await until(`/^Counting/.test(document.getElementById('livenote')?.textContent || '')`, 110);
+  tag = `Live site, ${today}`;
+  await scene('s10-limits', 'Limits: hints, not a guarantee. We have not made a real AnomaPay payment.', 6.5, async () => {
+    await js(`scrollTo(0, document.body.scrollHeight - innerHeight - 480)`);
+    await scrollTo(`document.querySelector('main section:last-of-type')`, 40);
+  });
+  await js(`scrollTo(0,0)`);
+  await scene('s11-end', 'Try it, no wallet needed: chenyiheng162-byte.github.io/blendin', 4);
+
+  writeFileSync(TMP + '/concat.txt', frames.map((f) => `file '${f.file}'\nduration ${f.secs.toFixed(3)}`).join('\n') + `\nfile '${frames.at(-1).file}'\n`);
+  execFileSync(process.env.FFMPEG || 'ffmpeg', ['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', TMP + '/concat.txt',
+    '-vf', 'scale=1280:720:flags=lanczos,fps=10,format=yuv420p', '-c:v', 'libx264', '-preset', 'slow', '-crf', '23', '-threads', '2',
+    '-an', '-map_metadata', '-1', '-movflags', '+faststart', target_file], { stdio: 'inherit' });
+  console.log('total', clock.toFixed(1), 'seconds');
   ws.close();
-} catch (error) {
-  console.error(error);
-  process.exitCode = 1;
-} finally {
-  const gone = new Promise((r) => chrome.once('exit', r));
-  chrome.kill();
-  await gone;
-  rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
-}
+} catch (e) { console.error(e); process.exitCode = 1; }
+finally { clearTimeout(watchdog); const gone = new Promise((r) => chrome.once('exit', r)); chrome.kill(); await gone; rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
