@@ -1,0 +1,43 @@
+name: refresh snapshot
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * *"
+permissions:
+  contents: write
+  pages: write
+concurrency:
+  group: refresh
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # state.json lets a run fetch only the new blocks. Without it the first run takes over an hour.
+      - uses: actions/cache/restore@v4
+        with:
+          path: state.json
+          key: state-${{ github.run_id }}
+          restore-keys: state-
+      - run: until python3 scripts/fetch.py 1500; do sleep 30; done
+      - uses: actions/cache/save@v4
+        with:
+          path: state.json
+          key: state-${{ github.run_id }}
+      - run: python3 scripts/verify.py
+      - run: node --test test/core.test.js
+      - name: Commit and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git diff --quiet data.js && exit 0
+          git config user.name chenyiheng162-byte
+          git config user.email 310524974+chenyiheng162-byte@users.noreply.github.com
+          git commit -m "chore(data): refresh snapshot" data.js
+          git push
+          # A push made with the workflow token does not start a Pages build by itself.
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
