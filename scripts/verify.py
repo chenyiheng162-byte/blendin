@@ -19,7 +19,7 @@ def main():
     if len(sys.argv) > 1:
         rows = random.sample(rows, min(int(sys.argv[1]), len(rows)))
     meta, bad = {}, 0
-    for ts, direction, symbol, amount, _, block in rows:
+    for ts, direction, symbol, amount, account_id, block in rows:
         found = False
         for log in retry("eth_getLogs", [{"fromBlock": hex(block), "toBlock": hex(block), "address": fetch.FORWARDERS}]):
             _, kind, token, account, raw = fetch.parse(log)
@@ -27,6 +27,7 @@ def main():
                 meta[token] = fetch.token_info(token)
             name, dec = meta[token]
             found |= (name == symbol and raw / 10 ** dec == amount and kind == (fetch.UNWRAPPED if direction else fetch.WRAPPED)
+                      and data["accounts"][account_id] == fetch.tag(account) and data["tokens"].get(token) == [name, dec]
                       and int(log["blockTimestamp"], 16) == ts and not fetch.excluded(log["address"].lower(), kind, account))
         bad += not found
         if not found:

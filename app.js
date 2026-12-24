@@ -8,10 +8,8 @@
     .sort((a, b) => D.events.filter((e) => e[2] === b).length - D.events.filter((e) => e[2] === a).length);
   for (const t of tokens) $("token").append(el("option", t));
 
-  const days = (D.toTs - D.fromTs) / B.DAY;
-  $("window").textContent = `Public AnomaPay events on BNB Chain, ${day(D.fromTs)} to ${day(D.toTs)} (${days.toFixed(1)} days, blocks ${D.fromBlock} to ${D.toBlock}).`;
-  const age = Math.floor((Date.now() / 1000 - D.toTs) / B.DAY);
-  if (age >= 2) $("age").textContent = `This snapshot is ${age} days old. Newer deposits and withdrawals are not counted, so treat a good result with extra care.`;
+  // What is being counted: the snapshot at first, plus newer events once the chain has been read.
+  let now = { events: D.events, toTs: D.toTs, toBlock: D.toBlock };
 
   const sdk = window.AnomaDemo, Pay = window.PayLink;
   const tokenName = (t) => { const [network, symbol] = t.split(":"); return `${symbol.toUpperCase()} on ${network === "bsc" ? "BNB Chain" : network}`; };
@@ -55,31 +53,58 @@
     $("payee").value = "";
   });
 
-  const deps = D.events.filter((e) => e[1] === 0).length;
-  for (const [n, label] of [[deps, "deposits"], [D.events.length - deps, "withdrawals"], [new Set(D.events.map((e) => e[4])).size, "distinct accounts"]]) {
-    const box = el("div", label, "mut"); box.prepend(el("b", String(n))); $("stats").append(box);
-  }
-  const m = B.matchStats(D.events, 0.01);
-  if (m.total) $("match").textContent = `Of ${m.total} withdrawals in this window, ${m.one} (${Math.round((100 * m.one) / m.total)}%) equal exactly one earlier deposit of the same token (within 1%), ${m.many} match several, and ${m.none} match none (split, combined, received inside the pool, or deposited before the window). A single match is a lead for an observer, not proof.`;
-  for (const t of tokens) for (const p of B.popular(D.events, t, 4, D.toTs)) {
-    const tr = document.createElement("tr");
-    tr.append(el("td", t), el("td", fmt(p.amount)), el("td", String(p.depositors)), el("td", String(p.withdrawers)));
-    $("popular").tBodies[0].append(tr);
-  }
-  const u = B.reuse(D.events);
-  $("reuse").textContent = `${u.back} of ${u.withdrawals} withdrawals went back to an address that had deposited earlier, involving ${u.accounts} account(s). Those can be linked without looking at amounts. The sample is small and a few active accounts can dominate it.`;
-  $("dropped").textContent = `Left out: ${D.dropped.swap} events where the other side is AnomaPay's generic-call forwarder (used for swaps), ${D.dropped.migration} forwarder migration events and ${D.dropped.dust} very small test amounts.`;
+  const drawCrowd = () => {
+    const days = (now.toTs - D.fromTs) / B.DAY;
+    $("window").textContent = `Public AnomaPay events on BNB Chain, ${day(D.fromTs)} to ${day(now.toTs)} (${days.toFixed(1)} days, blocks ${D.fromBlock} to ${now.toBlock}).`;
+    const age = Math.floor((Date.now() / 1000 - now.toTs) / B.DAY);
+    $("age").textContent = age >= 2 ? `The data counted here is ${age} days old. Newer deposits and withdrawals are not counted, so treat a good result with extra care.` : "";
+    $("stats").replaceChildren();
+    $("popular").tBodies[0].replaceChildren();
+    const deps = now.events.filter((e) => e[1] === 0).length;
+    for (const [n, label] of [[deps, "deposits"], [now.events.length - deps, "withdrawals"], [new Set(now.events.map((e) => e[4])).size, "distinct accounts"]]) {
+      const box = el("div", label, "mut"); box.prepend(el("b", String(n))); $("stats").append(box);
+    }
+    const m = B.matchStats(now.events, 0.01);
+    if (m.total) $("match").textContent = `Of ${m.total} withdrawals in this window, ${m.one} (${Math.round((100 * m.one) / m.total)}%) equal exactly one earlier deposit of the same token (within 1%), ${m.many} match several, and ${m.none} match none (split, combined, received inside the pool, or deposited before the window). A single match is a lead for an observer, not proof.`;
+    for (const t of tokens) for (const p of B.popular(now.events, t, 4, now.toTs)) {
+      const tr = document.createElement("tr");
+      tr.append(el("td", t), el("td", fmt(p.amount)), el("td", String(p.depositors)), el("td", String(p.withdrawers)));
+      $("popular").tBodies[0].append(tr);
+    }
+    const u = B.reuse(now.events);
+    $("reuse").textContent = `${u.back} of ${u.withdrawals} withdrawals went back to an address that had deposited earlier, involving ${u.accounts} account(s). Those can be linked without looking at amounts. The sample is small and a few active accounts can dominate it.`;
+    $("dropped").textContent = `Left out: ${D.dropped.swap} events where the other side is AnomaPay's generic-call forwarder (used for swaps), ${D.dropped.migration} forwarder migration events and ${D.dropped.dust} very small test amounts.`;
+  };
+  drawCrowd();
 
   const num = (id) => { const s = $(id).value.trim().replace(/,/g, ""); return s === "" ? undefined : Number(s); };
   const check = () => {
     const plan = { token: $("token").value, destination: $("destination").value, withdraw: num("withdraw"), deposit: num("deposit"), hoursSinceDeposit: num("hours") };
     const bad = !(plan.withdraw > 0) || !Number.isFinite(plan.withdraw) ||
       [plan.deposit, plan.hoursSinceDeposit].some((v) => v !== undefined && !(Number.isFinite(v) && v >= 0));
-    if (bad || !plan.destination) { $("result").replaceChildren(el("p", bad ? "Enter positive numbers." : "Choose where the withdrawal will go.", "medium")); return; }
-    // "Now" is the end of the snapshot: the page knows nothing newer.
-    window.BlendInWidget.show($("result"), D.events, plan, D.toTs);
+    if (bad || !plan.destination) { shown = undefined; $("result").replaceChildren(el("p", bad ? "Enter positive numbers." : "Choose where the withdrawal will go.", "medium")); return; }
+    shown = plan;
+    render(plan);
+  };
+  let shown; // the plan whose result is on screen
+  // "Now" is the end of the data being counted: the page knows nothing newer.
+  const render = (plan) => {
+    window.BlendInWidget.show($("result"), now.events, plan, now.toTs);
+    const note = el("p", newer ? window.LiveRead.status(newer) : "Reading newer events from the chain; the result below may change.", "mut");
+    note.id = "livenote";
+    const sameDay = el("p", window.LiveRead.recent(now, plan.token, plan.withdraw), "mut");
+    sameDay.id = "sameday";
+    $("result").querySelector("p.mut").after(note, sameDay);
     showShare(plan);
   };
+  // Read once per page load; after a failure, pressing Check tries again.
+  let newer, reading;
+  const readNewer = () => (reading ||= window.LiveRead.read(D, (url, init) => fetch(url, init)).then((r) => {
+    newer = r;
+    if (r.ok) now = r; else reading = undefined;
+    drawCrowd();
+    if (shown) render(shown);
+  }));
   // Read once per page load, with the same request whatever is typed. If it fails, the line stays hidden
   // and the next check tries again.
   let pool;
@@ -89,13 +114,13 @@
     const line = el("p", "", "mut");
     line.id = "poolshare";
     line.hidden = true;
-    $("result").querySelector("p.mut").after(line);
+    $("sameday").after(line);
     readPool().then((held) => {
       const text = window.PoolShare.share(withdraw, held?.[token], token, held?.at);
       if (text) { line.textContent = text; line.hidden = false; }
     });
   };
-  $("go").addEventListener("click", check);
+  $("go").addEventListener("click", () => { readNewer(); check(); });
 
   const fill = (token, destination, withdraw, deposit, hours) => {
     Object.assign($("token"), { value: token }); $("destination").value = destination;
@@ -103,12 +128,13 @@
     check();
   };
   // The "better" example uses whatever amount currently has the most depositors.
-  const best = B.popular(D.events, tokens[0], 1, D.toTs)[0];
+  const best = () => B.popular(now.events, tokens[0], 1, now.toTs)[0];
   const examples = {
-    same: () => fill(tokens[0], "same", best ? best.amount : 1, "", ""),
+    same: () => fill(tokens[0], "same", best()?.amount ?? 1, "", ""),
     odd: () => fill(tokens[0], "new", "137.42", "137.42", "2"),
-    better: () => fill(tokens[0], "new", best ? best.amount : 1, "", "48"),
+    better: () => fill(tokens[0], "new", best()?.amount ?? 1, "", "48"),
   };
   for (const b of $("examples").children) b.addEventListener("click", examples[b.dataset.example]);
   examples.odd();
+  readNewer();
 })();

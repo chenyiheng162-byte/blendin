@@ -21,6 +21,7 @@ in, can give away what the pool was meant to hide. Before you withdraw, BlendIn:
 | Part | Status |
 | --- | --- |
 | Events in `data.js` | Real: AnomaPay ERC20 forwarder logs on BNB Smart Chain, checkable with `scripts/verify.py` |
+| Events newer than `data.js` | Real: the same logs, read by the browser from public RPC nodes (`live.js`). Not reconciled against balances as the snapshot is; if anything fails the page counts the snapshot alone and says when it ends |
 | The check, the suggestions, the page | Real, runs in your browser |
 | Pool share line | Real: `balanceOf` of the forwarder contracts, read from a public RPC node when the page loads and shown with the time; hidden if unavailable |
 | "Open AnomaPay" button | A plain link to https://anomapay.app/enter (it can copy an amount; the withdrawal is not pre-filled) |
@@ -34,24 +35,39 @@ in, can give away what the pool was meant to hide. Before you withdraw, BlendIn:
 
 Open `index.html`. It is static and asks for no wallet. A pasted Pay Address is checked in the browser.
 
-The main page makes one kind of network request of its own: when it loads it asks a public BNB Chain RPC node
-(`bsc-rpc.publicnode.com`, or `bsc-dataseed.bnbchain.org` if that fails) for the USDT and USDC balances of the two
-forwarder contracts, so the result card can say what share of them a USDT or USDC withdrawal is. **The node sees the
-visitor's IP address**, as any server you connect to does, and the browser tells it which site the request comes from.
-The request holds only token and contract addresses: no amount, Pay Address or anything else typed into the page. If it fails, or you are offline, that line is simply not
-shown; the check itself does not use it. A later check retries after a failure. The demo withdraw screen and the
-drop-in widget do not do this.
+The main page talks to public BNB Chain RPC nodes, for two things:
 
-To put the warning on your own withdrawal screen, include three files and call one function
-(`demo/withdraw.js` is a complete example):
+- **Newer events.** `eth_blockNumber`, one `eth_getBlockByNumber`, then `eth_getLogs` for the two forwarder contracts
+  from the block after the snapshot to 40 blocks behind the head, 5000 blocks per request and two at a time
+  (`bsc.api.pocket.network`, then `bsc-rpc.publicnode.com`, which only serves recent blocks). A day after a snapshot
+  that is about 40 requests. All of them must answer; after 45 seconds, more than 300,000 blocks (about a day and a
+  half) or any missing range, the page counts the snapshot alone and says so.
+- **Pool share.** The USDT and USDC balances of the forwarder contracts (`bsc-rpc.publicnode.com`, or
+  `bsc-dataseed.bnbchain.org`).
+
+**What a node sees:** the visitor's IP address, the site asking (the browser's `Origin` header), the time, the contract
+addresses and the block ranges. The ranges depend on the snapshot and the chain head, not on the visitor. **What it
+never gets:** an amount, a destination choice, a Pay Address or anything else typed into the page. It can tell that
+someone opened BlendIn, which is itself a hint about that IP address. The demo withdraw screen makes no requests.
+
+To put the warning on your own withdrawal screen (`demo/integrate.html` is this, working):
 
 ```html
-<script src="data.js"></script><script src="core.js"></script><script src="widget.js"></script>
+<div id="blendin"></div>
+<script src="data.js"></script>
+<script src="core.js"></script>
+<script src="widget.js"></script>
+<script src="live.js"></script>
 <script>
-  BlendInWidget.show(document.getElementById("result"), BLENDIN_DATA.events,
-    { token: "USDT", withdraw: 137.42, destination: "new" }, BLENDIN_DATA.toTs);
+  BlendInWidget.mount(document.getElementById("blendin"), { token: "USDT", withdraw: 137.42, destination: "new" });
 </script>
 ```
+
+`mount` shows the result from the snapshot at once, then redraws it with newer events, how far they go and the
+same-day crowd. It resolves to the final review (`{ level, flags, depositors, ... }`), or `null` if the box has since
+been given another plan. A `Content-Security-Policy` on your page needs both nodes in `connect-src`. Copy the files
+into your own app: do not load scripts from someone else's site into a wallet. Leave out `live.js` for no network
+requests at all, or call `BlendInWidget.show` as `demo/withdraw.js` does.
 
 `destination` is `"same"`, `"linked"` or `"new"` and is required. The page never asks for a public chain address.
 
@@ -99,21 +115,23 @@ its own licence. Record the video (macOS, Chrome):
 
 ## Keeping the snapshot fresh
 
-`.github/workflows/refresh.yml` runs daily: fetch the new blocks, `verify.py`, the tests, then commit `data.js` and
+`.github/workflows/refresh.yml` runs every six hours (which keeps the gap the browser has to read small): fetch the new blocks, `verify.py`, the tests, then commit `data.js` and
 request a Pages build. A failed check leaves the old snapshot in place, and the page shows a warning once the snapshot
 is two or more days old.
 
 ## Privacy of the tool itself
 
-Account addresses are replaced with sequential numbers before the snapshot is written, and are never displayed.
+Account addresses are replaced with sequential numbers before the snapshot is written, and are never displayed. The
+snapshot also keeps eight hex digits of a SHA-256 of each address, so that a newer event from the same account is not
+counted as a new one. That is not secrecy: the chain is public and anyone can redo the matching.
 The tool offers no search by address or transaction and never asks for one.
-Opening the page contacts its web host and, for the pool share line, a public RPC node (see [Use](#use)).
+Opening the page contacts its web host and public RPC nodes (see [Use](#use)).
 
 ## Limits
 
-Address, amount and timing heuristics only. They do not break AnomaPay's cryptography and cannot prove that two events
-belong together, and a good result is not a guarantee. BNB Chain only. The check uses a snapshot, not a live feed: it is
-only as new as the last successful refresh. The pool share line is a size comparison, not a privacy measure. Sums of
+Address, amount and timing heuristics only. A public node could leave out or invent recent events. They do not break AnomaPay's cryptography and cannot prove that two events
+belong together, and a good result is not a guarantee. BNB Chain only. Without a successful live read the check is only
+as new as the last successful refresh. The pool share line is a size comparison, not a privacy measure. Sums of
 several deposits or withdrawals are not analysed. Whether your receiving address is linked to your depositing one is
 your own answer; BlendIn does not check it. Independent project, not affiliated with AnomaPay or Anoma. Built with AI
 assistance.

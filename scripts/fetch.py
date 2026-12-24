@@ -4,7 +4,7 @@
 Usage: python3 scripts/fetch.py SECONDS   (resumable; keeps state.json, writes data.js)
 Addresses are replaced by sequential ids before anything is written to data.js.
 """
-import collections, json, os, sys, threading, time, urllib.request
+import collections, hashlib, json, os, sys, threading, time, urllib.request
 
 # (url, blocks per request, parallel requests). Keyless public nodes; the first keeps full history.
 RPCS = [("https://bsc.api.pocket.network", 5000, 32), ("https://56.rpc.thirdweb.com", 1000, 1)]
@@ -127,6 +127,11 @@ def excluded(forwarder, kind, account):
     return None
 
 
+def tag(address):
+    """What live.js matches a live event's account by: eight hex digits of SHA-256 of the lowercase address."""
+    return hashlib.sha256(address.lower().encode()).hexdigest()[:8]
+
+
 def block_time(number):
     return int(retry("eth_getBlockByNumber", [hex(number), False])["timestamp"], 16)
 
@@ -154,7 +159,8 @@ def build(st):
         events.append([int(log["blockTimestamp"], 16), 0 if kind == WRAPPED else 1, symbol, amount,
                        ids.setdefault(account, len(ids)), int(log["blockNumber"], 16)])
     return {"chain": "BNB Smart Chain", "forwarders": FORWARDERS, "fromBlock": START_BLOCK, "toBlock": st["head"],
-            "fromTs": START_TS, "toTs": block_time(st["head"]), "dropped": dict(dropped), "events": events}
+            "fromTs": START_TS, "toTs": block_time(st["head"]), "dropped": dict(dropped), "tokens": {a.lower(): list(v) for a, v in tokens.items()},
+            "accounts": [tag(a) for a in ids], "events": events}
 
 
 def main():

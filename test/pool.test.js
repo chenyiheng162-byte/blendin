@@ -48,7 +48,7 @@ test("the sentence", () => {
   for (const [amount, held] of [[undefined, 10], [NaN, 10], [-1, 10], [1, 0], [1, undefined]]) assert.strictEqual(P.share(amount, held, "USDT", at), "");
 });
 
-test("the page is allowed to reach these two nodes and nothing else", () => {
+test("the page is allowed to reach the listed nodes and nothing else", () => {
   const html = fs.readFileSync(path.join(__dirname, "../index.html"), "utf8");
-  assert.strictEqual(/connect-src ([^;"]+)/.exec(html)[1], P.RPCS.join(" "));
+  assert.strictEqual(/connect-src ([^;"]+)/.exec(html)[1], [...new Set([...require("../live.js").RPCS, ...P.RPCS])].join(" "));
 });

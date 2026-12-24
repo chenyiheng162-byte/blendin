@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8"><title>BlendIn in eight lines</title>
+<style>body{font:16px system-ui;max-width:640px;margin:2em auto;padding:0 1em}.high{color:#a81d0c}.medium{color:#7a5300}.ok{color:#08684f}</style>
+<p>Demo of the drop-in box only: no wallet, no transaction.</p>
+<div id="blendin"></div>
+<script src="../data.js"></script>
+<script src="../core.js"></script>
+<script src="../widget.js"></script>
+<script src="../live.js"></script>
+<script>
+  BlendInWidget.mount(document.getElementById("blendin"), { token: "USDT", withdraw: 137.42, destination: "new" });
+</script>

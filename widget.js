@@ -1,4 +1,5 @@
-// Drop-in warning box for a withdrawal screen. Needs core.js first. Text only, no network, no storage.
+// Drop-in warning box for a withdrawal screen. Needs core.js first. Text only, no storage.
+// show() makes no request. mount() also needs data.js and, to read newer events from the chain, live.js.
 (function () {
   "use strict";
   const B = window.BlendIn;
@@ -43,5 +44,26 @@
     box.append(open);
     return r;
   }
-  window.BlendInWidget = { show };
+
+  let live; // one chain read per page, shared by every mount
+  const latest = new WeakMap(); // box -> its newest plan, so a late answer cannot overwrite a newer one
+
+  // show() with the built-in snapshot at once, then again when the newer events have arrived.
+  // Resolves to the final review, or to null if the box has been given another plan in the meantime.
+  async function mount(box, plan) {
+    const D = window.BLENDIN_DATA, L = window.LiveRead, mine = {};
+    latest.set(box, mine);
+    const draw = (data, note) => {
+      const r = show(box, data.events, plan, data.toTs);
+      const lines = [note, L ? L.recent(data, plan.token, plan.withdraw) : ""].filter(Boolean).map((t) => el("p", t, "mut"));
+      box.querySelector("p.mut").after(...lines);
+      return r;
+    };
+    const first = draw(D, L ? "Reading newer events from the chain..." : "");
+    if (!L) return first;
+    live ||= L.read(D, (url, init) => fetch(url, init)).then((r) => { if (!r.ok) live = undefined; return r; });
+    const data = await live;
+    return latest.get(box) === mine ? draw(data, L.status(data)) : null;
+  }
+  window.BlendInWidget = { show, mount };
 })();
