@@ -124,7 +124,11 @@
       if (text) { line.textContent = text; line.hidden = false; }
     });
   };
-  $("go").addEventListener("click", () => { readNewer(); check(); });
+  // On a phone the answer lands below the form: bring it on screen after a press, or nothing seems to happen.
+  const reveal = () => $("result").scrollIntoView({
+    block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+  });
+  $("go").addEventListener("click", () => { readNewer(); check(); reveal(); });
 
   const fill = (token, destination, withdraw, deposit, hours) => {
     Object.assign($("token"), { value: token }); $("destination").value = destination;
@@ -138,7 +142,7 @@
     odd: () => fill(tokens[0], "new", "137.42", "137.42", "2"),
     better: () => fill(tokens[0], "new", best()?.amount ?? 1, "", "48"),
   };
-  for (const b of $("examples").children) b.addEventListener("click", examples[b.dataset.example]);
+  for (const b of $("examples").children) b.addEventListener("click", () => { examples[b.dataset.example](); reveal(); });
   examples.odd();
   readNewer();
 })();
