@@ -16,6 +16,7 @@
       el("p", `Accounts that deposited a matching amount: ${r.depositors}. Similar withdrawals seen: ${r.sameCount} by ${r.sameAccounts} account(s).`, "mut"));
 
     const options = r.level === "blends in better" ? [] : B.suggest(events, plan, now);
+    const most = Math.max(0, ...options.map((o) => plan.withdraw - o.left)), thin = most < plan.withdraw / 2;
     if (options.length) {
       const list = el("ul");
       for (const o of options) {
@@ -23,7 +24,10 @@
           (o.left ? ` (leave ${fmt(o.left)} in the shielded pool)` : "");
         list.append(el("li", text));
       }
-      box.append(el("b", "Amounts that pass the same check"), list,
+      // Say how little of the amount has company, instead of presenting a small part as a solution.
+      box.append(el("b", thin
+        ? `The crowd is thin: only ${fmt(most)} of ${fmt(plan.withdraw)} ${plan.token} can leave in amounts that pass this check`
+        : "Amounts that pass the same check"), list,
         el("p", "Parts sent to one address can still be added up, so use separate new addresses or take less." + (plan.hoursSinceDeposit < 24 ? " Wait at least a day first." : ""), "mut"));
     } else if (r.level !== "blends in better" && plan.destination === "new") {
       box.append(el("p", "The data holds no smaller amount that passes the check. Keeping the money in the pool a while longer is the safer choice.", "mut"));
@@ -32,9 +36,9 @@
     if (r.level !== "blends in better")
       box.append(el("p", "Paying someone? Do not withdraw: send to their Pay Address inside AnomaPay, and the amount never appears on the public chain.", "mut"));
 
-    const first = options[0] ? options[0].parts[0] : plan.destination === "new" && r.level === "blends in better" ? plan.withdraw : undefined;
+    const first = options[0] && !thin ? options[0].parts[0] : plan.destination === "new" && r.level === "blends in better" ? plan.withdraw : undefined;
     const open = el("a", first ? `Copy ${fmt(first)} and open AnomaPay` : "Open AnomaPay", "btn");
-    open.href = "https://anomapay.app/"; open.target = "_blank"; open.rel = "noopener noreferrer";
+    open.href = "https://anomapay.app/enter"; open.target = "_blank"; open.rel = "noopener noreferrer";
     if (first && navigator.clipboard) open.addEventListener("click", () => navigator.clipboard.writeText(String(first)).catch(() => {}));
     box.append(open);
     return r;

@@ -49,11 +49,15 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{border-top:1px so
 
 <section id="paying">
 <h2>Paying someone? Do not withdraw at all</h2>
-<p>A transfer inside AnomaPay's pool does not show sender, receiver, token or amount on the public chain. Ask for their <b>Pay Address</b> and check it here before you send in AnomaPay.</p>
-<label for="payee">Their Pay Address</label><input id="payee" autocomplete="off" spellcheck="false" placeholder="Paste it here">
-<div class="grid"><button id="paycheck" type="button">Check address</button><button id="paysample" type="button" class="alt" style="margin-top:14px">Try a throwaway sample</button></div>
+<p>A transfer inside AnomaPay's pool does not show sender, receiver, token or amount on the public chain. Paste the <b>Pay Address</b> or <b>payment link</b> they sent you to check it before you pay. Being paid? Paste your own address and make the link to send.</p>
+<label for="payee">Pay Address or AnomaPay payment link</label><input id="payee" autocomplete="off" spellcheck="false" placeholder="Paste it here">
+<div class="grid" style="margin-top:12px">
+<div><label for="payamount">Amount (optional, makes a link)</label><input id="payamount" inputmode="decimal" autocomplete="off" placeholder="e.g. 12.5"></div>
+<div><label for="paytoken">Token</label><select id="paytoken"><option value="bsc:usdt">USDT on BNB Chain</option><option value="bsc:usdc">USDC on BNB Chain</option></select></div>
+</div>
+<div class="grid"><button id="paycheck" type="button">Check</button><button id="paysample" type="button" class="alt" style="margin-top:14px">Try a throwaway sample</button></div>
 <div id="payresult" aria-live="polite"></div>
-<p class="mut">Checked in your browser with AnomaPay's <code>@anomaorg/anoma-app-sdk</code> (format and checksum only, not who owns it). Your recipient needs AnomaPay, and AnomaPay's proving service still sees the transfer temporarily.</p>
+<p class="mut">Checked in your browser with AnomaPay's <code>@anomaorg/anoma-app-sdk</code> (format and checksum only, not who owns it). A payment link contains the address, token and amount, so whoever holds the link can read them, and opening it sends them to anomapay.app. Payer and recipient both need AnomaPay, which is not available in every region, and its proving service still sees the transfer temporarily.</p>
 </section>
 
 <section>
@@ -88,6 +92,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{border-top:1px so
 <script src="core.js"></script>
 <script src="widget.js"></script>
 <script src="demo/sdk.bundle.js"></script>
+<script src="paylink.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

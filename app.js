@@ -13,19 +13,46 @@
   const age = Math.floor((Date.now() / 1000 - D.toTs) / B.DAY);
   if (age >= 2) $("age").textContent = `This snapshot is ${age} days old. Newer deposits and withdrawals are not counted, so treat a good result with extra care.`;
 
-  const payee = () => {
-    const s = $("payee").value.trim(), sdk = window.AnomaDemo;
-    let text, cls = "medium";
-    if (!s) text = "Paste a Pay Address first.";
-    else if (/^0x[0-9a-fA-F]{40}$/.test(s)) { text = "That is a public chain address. Sending to it is a withdrawal, which anyone can see. Ask for their AnomaPay Pay Address."; cls = "high"; }
-    else if (sdk && sdk.isValidPayAddress(s)) { text = "Valid Pay Address. Send to it inside AnomaPay instead of withdrawing: nothing about this payment's sender, receiver or amount appears on the public chain."; cls = "ok"; }
-    else { text = "Not a valid Pay Address. Look for a missing or changed character and ask them to send it again."; cls = "high"; }
-    $("payresult").replaceChildren(el("p", text, cls));
+  const sdk = window.AnomaDemo, Pay = window.PayLink;
+  const tokenName = (t) => { const [network, symbol] = t.split(":"); return `${symbol.toUpperCase()} on ${network === "bsc" ? "BNB Chain" : network}`; };
+  const short = (address) => `${address.slice(0, 8)}...${address.slice(-8)}`;
+  const PRIVATE = "Paid inside AnomaPay, this payment's sender, receiver and amount do not appear on the public chain.";
+  const say = (cls, text, ...more) => $("payresult").replaceChildren(el("p", text, cls), ...more);
+  const openLink = (href) => {
+    const a = el("a", "Open this payment in AnomaPay", "btn");
+    a.href = href; a.target = "_blank"; a.rel = "noopener noreferrer";
+    return a;
   };
-  $("paycheck").addEventListener("click", payee);
+  const payee = (sample) => {
+    const text = $("payee").value.trim(), amount = $("payamount").value.trim(), token = $("paytoken").value;
+    if (!text) return say("medium", "Paste a Pay Address or a payment link first.");
+    if (/^0x[0-9a-fA-F]{40}$/.test(text)) return say("high", "That is a public chain address. Sending to it is a withdrawal, which anyone can see. Ask for their AnomaPay Pay Address.");
+    const link = Pay.read(text, sdk.isValidPayAddress);
+    if (link.kind === "claim") {
+      $("payee").value = "";
+      return say("high", "That is a claim link: whoever holds it can take the money. Do not paste it into other sites, this one included (it was cleared and not sent anywhere). Open it only in AnomaPay.");
+    }
+    if (link.kind === "foreign") return say("high", `This link goes to ${link.host}, not anomapay.app. Do not pay through it until you have asked the person who sent it.`);
+    if (link.kind === "broken") return say("high", "This anomapay.app link is not a complete payment request. Part of it may be missing: ask them to send it again.");
+    if (link.kind === "request") return say("ok", `This link asks you to pay ${link.amount} ${tokenName(link.token)} to ${short(link.payAddress)}. The address passes its checksum. Confirm the amount and the last characters with the person before paying.`, el("p", PRIVATE, "mut"), openLink(text));
+    if (!sdk.isValidPayAddress(text)) return say("high", "Not a valid Pay Address. Look for a missing or changed character and ask them to send it again.");
+    if (!amount) return say("ok", "Valid Pay Address. Send to it inside AnomaPay instead of withdrawing.", el("p", PRIVATE + " Add an amount to get a payment link for it.", "mut"));
+    let url;
+    try { url = Pay.build({ payAddress: text, token, amount }, sdk.isValidPayAddress); }
+    catch { return say("medium", "The address is valid, but the amount is not. Enter a plain positive number such as 12.5."); }
+    if (sample) return say("ok", `Valid Pay Address. With a real one you would now get a payment link for ${amount} ${tokenName(token)}.`);
+    const copy = el("button", "Copy the link to share", "alt");
+    copy.type = "button";
+    copy.addEventListener("click", () => navigator.clipboard.writeText(url).then(() => { copy.textContent = "Copied"; }, () => { copy.textContent = "Copy failed: use the button above"; }));
+    say("ok", `Valid Pay Address. Payment link ready: ${amount} ${tokenName(token)} to ${short(text)}.`, el("p", PRIVATE, "mut"), openLink(url), el("p", ""), copy);
+  };
+  $("paycheck").addEventListener("click", () => payee(false));
   $("paysample").addEventListener("click", () => {
-    $("payee").value = window.AnomaDemo.payAddress(); payee();
-    $("payresult").append(el("p", "This sample is random and nobody holds its keys. Never send anything to it.", "mut"));
+    $("payee").value = sdk.payAddress();
+    if (!$("payamount").value.trim()) $("payamount").value = "12.5";
+    payee(true);
+    $("payresult").append(el("p", "This sample is random and nobody holds its keys, so no link is offered. Never send anything to it.", "mut"));
+    $("payee").value = "";
   });
 
   const deps = D.events.filter((e) => e[1] === 0).length;
