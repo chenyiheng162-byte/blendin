@@ -56,7 +56,7 @@ The sample is small and a few active accounts can dominate it.
 
 ## Reproduce
 
-    node scripts/stats.js                 # every number above, from data.js
+    node scripts/stats.js                 # the event counts and check results above, from data.js
     node --test test/core.test.js         # Node 20 or later
     python3 scripts/fetch.py 1500         # rebuild data.js; resumable, run again until it finishes
     python3 scripts/verify.py             # after fetch.py: look every row up again, then reconcile balances
@@ -66,7 +66,10 @@ rate-limit. On the published snapshot `verify.py` found 0 mismatches in 137 rows
 logs, deposits minus withdrawals plus migrated balances equalled the forwarder's on-chain balance. That second check
 needs the `state.json` written by `fetch.py`.
 
-Rebuild the SDK bundle: `cd demo && npm ci && npm run build`. Record the video (macOS, Chrome):
+Rebuild the SDK bundle: `cd demo && npm ci && npm run build`. `demo/sdk.bundle.js` contains
+`@anomaorg/anoma-app-sdk` ([Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0)) and its dependencies, each under
+its own licence.
+ Record the video (macOS, Chrome):
 `node scripts/video.mjs pitch.mp4`.
 
 ## Privacy of the tool itself

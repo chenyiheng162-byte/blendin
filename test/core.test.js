@@ -80,6 +80,8 @@ test("all three deposit-match verdicts occur between 0.1 and 1000 USDT", () => {
   for (let i = 1; i <= 10000; i++) seen.add(B.review(D.events, plan({ withdraw: i / 10 }), D.toTs).level);
   assert.deepStrictEqual([...seen].sort(), ["be careful", "blends in better", "stands out"]);
 });
-test("the 137.42 round trip stays red", () => {
+test("the 137.42 round trip stays red and never says the amount points to nobody", () => {
+  const flags = B.review(D.events, plan({ withdraw: 137.42, deposit: 137.42 }), D.toTs).flags;
+  assert.ok(flags.every((f) => !f.text.includes("points to nobody")));
   assert.strictEqual(B.review(D.events, plan({ withdraw: 137.42, deposit: 137.42 }), D.toTs).level, "stands out");
 });

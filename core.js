@@ -66,7 +66,9 @@
     if (destination === "same") flag("same-address", "high", "You are withdrawing to the address you deposited from. Both addresses are public, so an observer can connect the two without comparing amounts. Changing the amount does not help: use an address with no public link to it.");
     if (destination === "linked") flag("linked-address", "high", "The receiving address has a public transfer with your deposit address. An observer can follow it. Changing the amount does not help: use an address with no public link to it.");
     if (depositors === 1) flag("lone-match", "high", "Only one account deposited this amount (or up to 1% more) of this token in the data. An observer would look there first.");
-    else if (depositors === 0) flag("no-match", "medium", "No single deposit in the data matches this amount, so the amount alone points to nobody. Deposits that add up to it can still be matched.");
+    else if (depositors === 0) flag("no-match", "medium", deposit > 0 && withdraw <= deposit * 1.000001 && withdraw >= deposit * 0.99
+      ? "No single deposit in the data matches this amount. Yours is not in it: if you made it after the snapshot ends, it is public and may be the only match."
+      : "No single deposit in the data matches this amount, so within this snapshot the amount alone points to nobody (newer deposits are not counted). Deposits that add up to it can still be matched.");
     else if (depositors < ENOUGH) flag("few-matches", "medium", `Only ${depositors} accounts deposited a matching amount.`);
     const digits = significantDigits(withdraw);
     if (digits > 3) flag("fingerprint", "medium", `The amount has ${digits} significant digits. Unusual amounts act like a serial number.`);
