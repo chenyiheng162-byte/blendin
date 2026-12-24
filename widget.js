@@ -22,7 +22,7 @@
   };
   const reason = (flags) => {
     const f = flags.find((x) => x.level === "high") || flags[0];
-    return f ? REASONS[f.id] : "Enough accounts deposited a matching amount. That is not a guarantee.";
+    return f ? REASONS[f.id] : "At least 3 accounts deposited a matching amount: a minimum, not a guarantee.";
   };
 
   // At most this many figures are drawn; above it one figure stands for several accounts.

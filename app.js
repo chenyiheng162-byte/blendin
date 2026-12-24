@@ -49,7 +49,7 @@
     $("payee").value = sdk.payAddress();
     if (!$("payamount").value.trim()) $("payamount").value = "12.5";
     payee(true);
-    $("payresult").append(el("p", "This sample is random and nobody holds its keys, so no link is offered. Never send anything to it.", "mut"));
+    $("payresult").append(el("p", "This sample is random and nobody holds its keys, so no link is offered. Paste a real Pay Address and an amount to get one. Never send anything to this one.", "mut"));
     $("payee").value = "";
   });
 

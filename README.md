@@ -2,6 +2,13 @@
 
 **Will your AnomaPay withdrawal stand out?** A small, wallet-free check to run before the public step of a private payment.
 
+**How it uses AnomaPay.** BlendIn reads the public deposit and withdrawal events of AnomaPay's forwarder contracts on
+BNB Chain, checks Pay Addresses with `@anomaorg/anoma-app-sdk` 2.0.1, and builds payment links in the format AnomaPay's
+own app uses. We have not made a payment through AnomaPay: it is not available in the region this was built from, and
+the links have not been opened in the live app.
+
+[Live page](https://chenyiheng162-byte.github.io/blendin/) · [Video](pitch.mp4)
+
 AnomaPay hides transfers inside its shielded pool, but deposits (shield) and withdrawals (unshield) are ordinary public
 token movements. Sending money back to the address that deposited it, or taking an odd amount out soon after putting it
 in, can give away what the pool was meant to hide. Before you withdraw, BlendIn:
@@ -10,7 +17,7 @@ in, can give away what the pool was meant to hide. Before you withdraw, BlendIn:
 - counts the distinct accounts that had deposited a matching amount,
 - flags unusual amounts, amount round trips and short waits,
 - offers other amounts or splits, each passed through the same check before it is shown,
-- hands you over to AnomaPay, where the withdrawal actually happens,
+- ends with a plain link to AnomaPay: the withdrawal itself happens there, not in BlendIn,
 - and, if the money is a payment to someone, tells you not to withdraw at all. It checks the Pay Address or payment link
   they sent you, says what a link asks for before you open it, and makes an AnomaPay payment link from an address and
   an amount, so the payment stays inside the shielded pool. Lookalike hosts and claim links (which work like cash) are
