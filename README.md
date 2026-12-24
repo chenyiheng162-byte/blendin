@@ -94,7 +94,8 @@ needs the `state.json` written by `fetch.py`.
 Rebuild the SDK bundle: `cd demo && npm ci && npm run build`. `demo/sdk.bundle.js` contains
 `@anomaorg/anoma-app-sdk` ([Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0)) and its dependencies, each under
 its own licence. Record the video (macOS, Chrome):
-`node scripts/video.mjs pitch.mp4`.
+`node scripts/video.mjs raw.mp4`. The published `pitch.mp4` has captions and no sound:
+`ffmpeg -i raw.mp4 -c:v copy -an -movflags +faststart pitch.mp4`.
 
 ## Keeping the snapshot fresh
 
