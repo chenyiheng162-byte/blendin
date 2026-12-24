@@ -1,7 +1,7 @@
 // Demo video: drives the published site in headless Chrome, captures frames and joins them with ffmpeg.
 // Captions only, no audio. The numbers and verdicts on screen are whatever the live site shows that day;
 // the script stops if a verdict it captions has changed. Set CHROME and FFMPEG if they are elsewhere.
-// Needs Node 22 or later. Usage: node scripts/video.mjs [out.mp4]
+// Needs Node 22 or later. Usage: node scripts/video.mjs [out.mp4]. On a busy machine raise WATCHDOG_MS (default 7 minutes).
 import { spawn, execFileSync } from 'node:child_process';
 import { writeFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -13,7 +13,7 @@ mkdirSync(FR);
 const port = 20000 + (process.pid % 20000), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const chrome = spawn(process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', `--remote-debugging-port=${port}`,
   `--user-data-dir=${TMP}/profile`, '--mute-audio', '--disable-gpu', '--no-first-run', '--hide-scrollbars', 'about:blank'], { stdio: 'ignore' });
-const watchdog = setTimeout(() => { chrome.kill(); process.exit(2); }, 420000);
+const watchdog = setTimeout(() => { console.error('time limit reached'); chrome.once('exit', () => { rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); process.exit(2); }); chrome.kill(); }, Number(process.env.WATCHDOG_MS || 420000));
 try {
   let target;
   for (let i = 0; i < 100 && !target; i++) { await sleep(300); target = await fetch(`http://127.0.0.1:${port}/json`).then((r) => r.json()).then((l) => l.find((t) => t.type === 'page')).catch(() => null); }
@@ -67,11 +67,11 @@ try {
   await until(`document.getElementById('poolshare') && !document.getElementById('poolshare').hidden`, 30);
   console.log(await js(`document.getElementById('poolshare').textContent`));
   console.log(await js(`document.getElementById('reuse').textContent`));
-  tag = `Live site, recorded ${today}`;
+  tag = `BlendIn live site, recorded ${today}`;
   const shownReuse = await js(`document.getElementById('reuse').textContent.match(/^(\\d+) of (\\d+).*involving (\\d+) account/).slice(1)`);
 
   await js(`scrollTo(0,0)`);
-  await scene('s1-title', 'A private payment has public doors: what goes into AnomaPay and what comes out.', 5);
+  await scene('s1-title', 'BlendIn: a private payment has public doors, where money goes in and out.', 5);
   const table = `[...document.querySelectorAll('section h2')].find(h=>h.textContent==='Who sees what').parentElement`;
   await scene('s2-why', 'Anyone can read deposits and withdrawals: address, token, amount and time.', 6, async () => {
     await scrollTo(table, 30);
@@ -86,13 +86,14 @@ try {
   await js(`document.querySelector('[data-example="odd"]').click()`);
   await until(`document.getElementById('poolshare') && !document.getElementById('poolshare').hidden`, 20);
   if ((await verdict()) !== 'This would stand out') throw new Error('odd verdict: ' + await verdict());
-  tag = `Live site, ${today}. Example numbers`;
+  tag = `BlendIn live site, ${today}. Example numbers`;
   await scene('s4a-input', 'Example: put in 137.42, take out 137.42 two hours later, to a new address.', 5, async () => {
     await scrollTo(q('#token'), 40);
     for (const f of ['withdraw', 'deposit', 'hours']) await outline(q('#' + f));
   });
   for (const f of ['withdraw', 'deposit', 'hours']) await plain(q('#' + f));
-  await scene('s4b-result', 'It would stand out: the same amount in and out, and few others put that in.', 6.5, async () => {
+  const others = await js(`document.getElementById('result').textContent.match(/matching amount: (\\d+)/)[1]`);
+  await scene('s4b-result', `It would stand out: same amount in and out. Others who deposited that: ${others}.`, 6.5, async () => {
     await scrollTo(q('#result .verdict'), 14);
     await outline(q('#result .reason'));
   });
@@ -118,7 +119,7 @@ try {
   });
   await js(`document.querySelector('[data-example="odd"]').click()`);
   await until(`document.getElementById('poolshare') && !document.getElementById('poolshare').hidden`, 20);
-  tag = `Live site, recorded ${today}`;
+  tag = `BlendIn live site, recorded ${today}`;
   const upTo = await js(`document.getElementById('livenote').textContent.match(/(\\d\\d:\\d\\d) UTC/)[1]`);
   await scene('s6-live', `Read live by your browser: events up to ${upTo} UTC, checked against balances.`, 7.5, async () => {
     await js(`document.querySelector('#result details').open = true`);
@@ -129,13 +130,13 @@ try {
   console.log('livenote', await js(`document.getElementById('livenote').textContent`));
   console.log('poolshare', await js(`document.getElementById('poolshare').textContent`));
   await scene('s7-pay', 'Paying someone? Use their Pay Address instead. The money stays in the pool.', 9, async () => {
-    tag = `Live site, ${today}. Throwaway demo address`;
+    tag = `BlendIn live site, ${today}. Throwaway demo address`;
     await scrollTo(q("#paying"), 10);
     await js(`document.getElementById('payee').value=AnomaDemo.payAddress();document.getElementById('payamount').value='12.5'`);
     await shot(1.5);
     await js(`document.getElementById('paycheck').click()`);
     if (!/Payment link ready/.test(await js(`document.getElementById('payresult').textContent`))) throw new Error('no link');
-    tag = `Live site, ${today}. Throwaway demo address`;
+    tag = `BlendIn live site, ${today}. Throwaway demo address`;
     await scrollTo(q('#payee'), 40);
     await outline(q('#payresult p'), '#7ee0c3');
   });
@@ -159,13 +160,13 @@ try {
   });
   await open(SITE);
   await until(`/^Counting/.test(document.getElementById('livenote')?.textContent || '')`, 110);
-  tag = `Live site, ${today}`;
+  tag = `BlendIn live site, ${today}`;
   await scene('s10-limits', 'Limits: hints, not a guarantee. We have not made a real AnomaPay payment.', 6.5, async () => {
     await js(`scrollTo(0, document.body.scrollHeight - innerHeight - 480)`);
     await scrollTo(`document.querySelector('main section:last-of-type')`, 40);
   });
   await js(`scrollTo(0,0)`);
-  await scene('s11-end', 'Try it, no wallet needed: chenyiheng162-byte.github.io/blendin', 4);
+  await scene('s11-end', 'Try BlendIn, no wallet needed: chenyiheng162-byte.github.io/blendin', 4);
 
   writeFileSync(TMP + '/concat.txt', frames.map((f) => `file '${f.file}'\nduration ${f.secs.toFixed(3)}`).join('\n') + `\nfile '${frames.at(-1).file}'\n`);
   execFileSync(process.env.FFMPEG || 'ffmpeg', ['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', TMP + '/concat.txt',
