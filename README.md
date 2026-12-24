@@ -10,7 +10,11 @@ in, can give away what the pool was meant to hide. Before you withdraw, BlendIn:
 - counts the distinct accounts that had deposited a matching amount,
 - flags unusual amounts, amount round trips and short waits,
 - offers other amounts or splits, each passed through the same check before it is shown,
-- hands you over to AnomaPay, where the withdrawal actually happens.
+- hands you over to AnomaPay, where the withdrawal actually happens,
+- and, if the money is a payment to someone, tells you not to withdraw at all. It checks the Pay Address or payment link
+  they sent you, says what a link asks for before you open it, and makes an AnomaPay payment link from an address and
+  an amount, so the payment stays inside the shielded pool. Lookalike hosts and claim links (which work like cash) are
+  called out.
 
 ## What is real and what is a demo
 
@@ -18,14 +22,17 @@ in, can give away what the pool was meant to hide. Before you withdraw, BlendIn:
 | --- | --- |
 | Events in `data.js` | Real: AnomaPay ERC20 forwarder logs on BNB Smart Chain, checkable with `scripts/verify.py` |
 | The check, the suggestions, the page | Real, runs entirely in your browser |
-| "Open AnomaPay" button | A plain link to https://anomapay.app/ (it can copy an amount; nothing is pre-filled there) |
+| "Open AnomaPay" button | A plain link to https://anomapay.app/enter (it can copy an amount; the withdrawal is not pre-filled) |
 | `demo/withdraw.html` | **Demo**: a made-up wallet screen. No wallet, no AnomaPay backend, no transaction |
-| Pay Address on the demo screen | Generated and format-checked by `@anomaorg/anoma-app-sdk` 2.0.1 from random bytes. That is the only use of the SDK |
+| Pay Address check on the main page | Real: `isValidPayAddress` from `@anomaorg/anoma-app-sdk` 2.0.1 (format and checksum only, not ownership) |
+| Payment links (main page) | Real format, **not tried with a real payment**: see [below](#payment-links) |
+| Sample Pay Addresses (main page button, demo screen) | Made by the SDK from random bytes; keys are dropped, so never send to them |
 | Deposits, withdrawals, settlement through AnomaPay | **Not done**. BlendIn never moves funds |
 
 ## Use
 
-Open `index.html`. It is static and asks for no wallet. The pages make no network requests of their own.
+Open `index.html`. It is static and asks for no wallet. The pages make no network requests of their own; a pasted Pay
+Address is checked in the browser.
 
 To put the warning on your own withdrawal screen, include three files and call one function
 (`demo/withdraw.js` is a complete example):
@@ -38,15 +45,25 @@ To put the warning on your own withdrawal screen, include three files and call o
 </script>
 ```
 
-`destination` is `"same"`, `"linked"` or `"new"` and is required. The page never asks for an address.
+`destination` is `"same"`, `"linked"` or `"new"` and is required. The page never asks for a public chain address.
+
+## Payment links
+
+AnomaPay's app has request links of the form `https://anomapay.app/personal/pay/<data>`, where `<data>` is base58 of the
+135-byte Pay Address followed by `network:symbol|amount`. `paylink.js` reads and writes them in the browser. The format
+is not documented; it was read from AnomaPay's public front end on 24 December 2026 and can change. In 300 random cases
+`paylink.js` and AnomaPay's own encoder and decoder agreed every time, and `test/paylink.test.js` keeps one link made by
+AnomaPay's encoder. AnomaPay is not available in every region, including the one this was built from, so these links have
+not been opened in the live app or used for a payment. A link shows its address, token and amount to anyone who has it.
 
 ## What the snapshot shows
 
-From the forwarder's first block on 19 November 2026 to 23 December 2026 (34.0 days, blocks 134566344 to 141096504):
-137 events (37 deposits, 100 withdrawals, 73 accounts).
+From the forwarder's first block on 19 November 2026 to 24 December 2026 (34.5 days, blocks 134566344 to 141191617):
+139 events (38 deposits, 101 withdrawals, 74 accounts). The page computes its own numbers from `data.js`, so after a
+refresh they are newer than the ones written here.
 
-- **14 of the 100 withdrawals went back to an address that had deposited earlier**, involving 5 accounts.
-- 6 withdrawals match exactly one earlier deposit by amount (within 1%), 4 match several, 90 match none.
+- **14 of the 101 withdrawals went back to an address that had deposited earlier**, involving 5 accounts.
+- 7 withdrawals match exactly one earlier deposit by amount (within 1%), 4 match several, 90 match none.
 - Left out: 40 swap events (the other side is AnomaPay's `GenericCallForwarder`, `0xd6809e7f...2bcc`; all 20 such
   transactions unwrap one token and wrap another), 12 forwarder migration events and 24 very small test amounts.
 - Checking every USDT amount from 0.1 to 1000 in steps of 0.1 (new address, no deposit given): 2 "blends in better",
@@ -57,20 +74,25 @@ The sample is small and a few active accounts can dominate it.
 ## Reproduce
 
     node scripts/stats.js                 # the event counts and check results above, from data.js
-    node --test test/core.test.js         # Node 20 or later
+    node --test                           # Node 20 or later
     python3 scripts/fetch.py 1500         # rebuild data.js; resumable, run again until it finishes
     python3 scripts/verify.py             # after fetch.py: look every row up again, then reconcile balances
 
 `fetch.py` uses free public nodes and the Python standard library; a first full run takes over an hour and they
-rate-limit. On the published snapshot `verify.py` found 0 mismatches in 137 rows, and for each of the 14 tokens in the
+rate-limit. On the 24 December snapshot `verify.py` looked up all 139 rows again with 0 mismatches, and for each of the 14 tokens in the
 logs, deposits minus withdrawals plus migrated balances equalled the forwarder's on-chain balance. That second check
 needs the `state.json` written by `fetch.py`.
 
 Rebuild the SDK bundle: `cd demo && npm ci && npm run build`. `demo/sdk.bundle.js` contains
 `@anomaorg/anoma-app-sdk` ([Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0)) and its dependencies, each under
-its own licence.
- Record the video (macOS, Chrome):
+its own licence. Record the video (macOS, Chrome):
 `node scripts/video.mjs pitch.mp4`.
+
+## Keeping the snapshot fresh
+
+`.github/workflows/refresh.yml` runs daily: fetch the new blocks, `verify.py`, the tests, then commit `data.js` and
+request a Pages build. A failed check leaves the old snapshot in place, and the page shows a warning once the snapshot
+is two or more days old.
 
 ## Privacy of the tool itself
 
@@ -80,8 +102,8 @@ The tool offers no search by address or transaction and never asks for one.
 ## Limits
 
 Address, amount and timing heuristics only. They do not break AnomaPay's cryptography and cannot prove that two events
-belong together, and a good result is not a guarantee. BNB Chain only. A snapshot, not a live feed: it does not refresh
-itself. Sums of several deposits or withdrawals are not analysed. Whether your receiving address is linked to your
+belong together, and a good result is not a guarantee. BNB Chain only. A snapshot, not a live feed: it is only as new as
+the last successful refresh. Sums of several deposits or withdrawals are not analysed. Whether your receiving address is linked to your
 depositing one is your own answer; BlendIn does not check it. Independent project, not affiliated with AnomaPay or
 Anoma. Built with AI assistance.
 

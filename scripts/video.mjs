@@ -16,6 +16,7 @@ const NARRATION = [
   'It also offers other amounts that pass the same check. Change the amount to one of them, and wait two days.',
   'Now it blends in better. One more click copies the amount and opens AnomaPay. BlendIn never touches your funds.',
   'But send it back to the address you deposited from, and no amount can help. BlendIn asks where the money is going.',
+  'Paying someone? Then do not withdraw at all. BlendIn checks their Pay Address or payment link with the official SDK, and makes an AnomaPay payment link, so the payment stays inside the pool.',
   'The numbers come from the forwarder contract on BNB Chain, from its first day. Scripts in the repository let you check them.',
   'The same check drops into a withdraw screen, before the confirm button. This screen is a demo: the official SDK makes the Pay Address, and nothing is settled.',
   'Simple heuristics with stated limits, not a privacy guarantee. An independent project for AnomaPay users.',
@@ -111,6 +112,15 @@ try {
     await choose('destination', 'same');
     await click('#go');
     await scrollTo('#result', 120);
+  });
+  await scene(async () => {
+    await scrollTo('#paying', 10);
+    // A throwaway address typed in as if it were real, so the link buttons show. Nothing is opened.
+    await js(`document.getElementById('payee').value=window.AnomaDemo.payAddress()`);
+    await type('payamount', '12.5');
+    await click('#paycheck');
+    await scrollTo('#payamount', 40);
+    await shot(2);
   });
   await scene(async () => {
     await scrollTo('#window', 70);
