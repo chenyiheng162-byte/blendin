@@ -1,0 +1,6 @@
+{
+  "private": true,
+  "scripts": { "build": "esbuild sdk-entry.js --bundle --minify --format=iife --platform=browser --legal-comments=eof --outfile=sdk.bundle.js" },
+  "dependencies": { "@anomaorg/anoma-app-sdk": "2.0.1", "viem": "^2.53.1", "zod": "^4.1.13" },
+  "devDependencies": { "esbuild": "^0.25.0" }
+}

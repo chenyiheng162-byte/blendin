@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""Check data.js against the chain. Usage: python3 scripts/verify.py [SAMPLE]  (default: every row)
+
+1. Each sampled row is looked up again by its block and must match the forwarder's log there.
+2. Completeness (needs state.json from fetch.py): for every token, deposits minus withdrawals plus
+   migrated balances over all logs must equal what the forwarder held at the snapshot's last block.
+"""
+import json, random, sys, os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import fetch
+
+retry = fetch.retry
+
+
+def main():
+    with open("data.js") as f:
+        data = json.loads(f.read().split("=", 1)[1].rstrip().rstrip(";"))
+    rows = data["events"]
+    if len(sys.argv) > 1:
+        rows = random.sample(rows, min(int(sys.argv[1]), len(rows)))
+    meta, bad = {}, 0
+    for ts, direction, symbol, amount, _, block in rows:
+        found = False
+        for log in retry("eth_getLogs", [{"fromBlock": hex(block), "toBlock": hex(block), "address": fetch.FORWARDERS}]):
+            _, kind, token, account, raw = fetch.parse(log)
+            if token not in meta:
+                meta[token] = fetch.token_info(token)
+            name, dec = meta[token]
+            found |= (name == symbol and raw / 10 ** dec == amount and kind == (fetch.UNWRAPPED if direction else fetch.WRAPPED)
+                      and int(log["blockTimestamp"], 16) == ts and not fetch.excluded(log["address"].lower(), kind, account))
+        bad += not found
+        if not found:
+            print("MISMATCH", block, symbol, amount)
+    print("rows checked %d, mismatches %d" % (len(rows), bad))
+
+    if not os.path.exists("state.json"):
+        print("no state.json: completeness not checked")
+        sys.exit(1 if bad else 0)
+    with open("state.json") as f:
+        st = json.load(f)
+    assert st["head"] == data["toBlock"], "state.json and data.js are from different runs"
+    net, current = {}, fetch.CURRENT.lower()
+    for log in {(x["transactionHash"], x["logIndex"]): x for x in st["logs"]}.values():
+        if log["topics"][0][:10] not in (fetch.WRAPPED, fetch.UNWRAPPED):
+            continue  # proxy administration events
+        forwarder, kind, token, account, raw = fetch.parse(log)
+        if forwarder == current:
+            net[token] = net.get(token, 0) + (raw if kind == fetch.WRAPPED else -raw)
+        elif kind == fetch.UNWRAPPED and account == current:
+            net[token] = net.get(token, 0) + raw
+    for token, expected in net.items():
+        held = int(retry("eth_call", [{"to": token, "data": "0x70a08231" + current[2:].rjust(64, "0")}, hex(st["head"])]), 16)
+        name, dec = meta.get(token) or fetch.token_info(token)
+        print("balance %s: events say %s, chain says %s %s" % (name, expected / 10 ** dec, held / 10 ** dec, "OK" if held == expected else "DIFFERENT"))
+        bad += held != expected
+    sys.exit(1 if bad else 0)
+
+
+if __name__ == "__main__":
+    main()

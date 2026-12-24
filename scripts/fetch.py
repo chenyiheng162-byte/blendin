@@ -6,11 +6,17 @@ Addresses are replaced by sequential ids before anything is written to data.js.
 """
 import collections, json, os, sys, threading, time, urllib.request
 
-RPCS = [("https://bsc.api.pocket.network", 500, 3), ("https://56.rpc.thirdweb.com", 1000, 1)]
-FORWARDERS = ["0x4902fDf89CaA9F5957892367FE6ef2fa65Daa607", "0xDe6A308ed57AF26BFf059e6C550BD4908aC1840e"]
+# (url, blocks per request, parallel requests). Keyless public nodes; the first keeps full history.
+RPCS = [("https://bsc.api.pocket.network", 5000, 32), ("https://56.rpc.thirdweb.com", 1000, 1)]
+CURRENT = "0x4902fDf89CaA9F5957892367FE6ef2fa65Daa607"
+LEGACY = "0xDe6A308ed57AF26BFf059e6C550BD4908aC1840e"
+FORWARDERS = [CURRENT, LEGACY]
+# Deposits and withdrawals whose counterparty is one of these are contract plumbing, not a person.
+SWAP = "0xd6809e7fee86a353986ddda268d081559b722bcc"  # AnomaPay swap forwarder
+START_BLOCK = 134566344  # first block with code at CURRENT
+START_TS = 1795119680  # its timestamp, 2026-11-19 20:21:20 UTC
 WRAPPED = "0xa2012c47"
 UNWRAPPED = "0x913c7ddd"
-MAX_BLOCKS = 6_000_000
 
 
 def call(url, method, params):
@@ -23,42 +29,59 @@ def call(url, method, params):
     return j["result"]
 
 
-def covered_low(head, done):
-    low = head + 1
-    for a, b in sorted(done, reverse=True):
-        if b < low - 1:
-            break
-        low = min(low, a)
-    return low
+def retry(method, params):
+    """A single lookup, tried on each node in turn with growing pauses."""
+    for i in range(10):
+        try:
+            result = call(RPCS[i % len(RPCS)][0], method, params)
+            if result is not None:  # nodes without old history answer null
+                return result
+        except Exception:
+            pass
+        time.sleep(1 + i)
+    raise RuntimeError("RPC failed: " + method)
+
+
+def gaps(head, done, size):
+    """Block ranges in [START_BLOCK, head] not fetched yet, cut into chunks of at most `size`."""
+    out, at = [], START_BLOCK
+    for a, b in sorted(done) + [(head + 1, head + 1)]:
+        while at < min(a, head + 1):
+            end = min(at + size - 1, a - 1, head)
+            out.append((at, end))
+            at = end + 1
+        at = max(at, b + 1)
+    return out
 
 
 def collect(budget, st):
-    head, done, lock, todo = st["head"], [tuple(x) for x in st["done"]], threading.Lock(), collections.deque()
-    cursor, start = [covered_low(head, done) - 1], time.time()
+    done, lock, start = [tuple(x) for x in st["done"]], threading.Lock(), time.time()
+    todo = collections.deque((a, b, 0) for a, b in gaps(st["head"], done, max(size for _, size, _ in RPCS)))
 
     def worker(url, size):
-        pause = 0.2
-        while time.time() - start < budget and head - cursor[0] < MAX_BLOCKS:
+        pause = 0.05
+        while time.time() - start < budget:
             with lock:
-                if todo:
-                    a, b = todo.popleft()
-                else:
-                    b = cursor[0]
-                    a = b - size + 1
-                    cursor[0] = a - 1
+                if not todo:
+                    return
+                a, b, fails = todo.popleft()
                 if b - a + 1 > size:
-                    todo.appendleft((a, b - size))
-                    a = b - size + 1
+                    todo.appendleft((a + size, b, fails))
+                    b = a + size - 1
             try:
                 logs = call(url, "eth_getLogs", [{"fromBlock": hex(a), "toBlock": hex(b), "address": FORWARDERS}])
                 with lock:
                     done.append((a, b))
                     st["logs"] += logs
-                pause = max(0.1, pause * 0.8)
-            except Exception:  # rate limits and flaky nodes: requeue and back off
+                pause = max(0.05, pause * 0.8)
+            except Exception:  # rate limits, range limits and flaky nodes: requeue, later in halves, and back off
                 with lock:
-                    todo.appendleft((a, b))
-                pause = min(pause * 2 + 0.3, 10)
+                    if fails >= 4 and b - a + 1 > 500:
+                        mid = (a + b) // 2
+                        todo.extend([(a, mid, 0), (mid + 1, b, 0)])
+                    else:
+                        todo.append((a, b, fails + 1))
+                pause = min(pause * 2 + 0.2, 5)
             time.sleep(pause)
 
     threads = [threading.Thread(target=worker, args=(u, s)) for u, s, n in RPCS for _ in range(n)]
@@ -66,8 +89,14 @@ def collect(budget, st):
         t.start()
     for t in threads:
         t.join()
-    st["done"] = done
-    return covered_low(head, done)
+    merged = []
+    for a, b in sorted(done):
+        if merged and a <= merged[-1][1] + 1:
+            merged[-1][1] = max(merged[-1][1], b)
+        else:
+            merged.append([a, b])
+    st["done"] = merged
+    return sum(b - a + 1 for a, b in gaps(st["head"], merged, 10 ** 9))
 
 
 def token_info(addr):
@@ -77,55 +106,76 @@ def token_info(addr):
             dec = int(call(url, "eth_call", [{"to": addr, "data": "0x313ce567"}, "latest"]), 16)
             data = bytes.fromhex(raw[2:])
             n = int.from_bytes(data[32:64], "big")
-            return data[64:64 + n].decode("ascii", "replace")[:12], dec
+            return data[64:64 + n].decode("utf-8", "replace")[:12], dec
         except Exception:
             time.sleep(1)
     raise RuntimeError("token metadata unavailable: " + addr)
 
 
-def build(st, low):
-    head_ts = None
-    for url, _, _ in RPCS * 3:
-        try:
-            head_ts = int(call(url, "eth_getBlockByNumber", [hex(st["head"]), False])["timestamp"], 16)
-            low_block = call(url, "eth_getBlockByNumber", [hex(low), False])
-            break
-        except Exception:
-            time.sleep(1)
-    low_ts = int(low_block["timestamp"], 16)
+def parse(log):
+    """One forwarder log as (forwarder, kind, token, account, raw amount)."""
+    return (log["address"].lower(), log["topics"][0][:10], "0x" + log["topics"][1][-40:],
+            "0x" + log["topics"][2][-40:], int(log["data"], 16))
+
+
+def excluded(forwarder, kind, account):
+    """Why an event is not a person depositing or withdrawing, or None."""
+    if account == SWAP:
+        return "swap"
+    if account in [f.lower() for f in FORWARDERS]:
+        return "migration"
+    return None
+
+
+def block_time(number):
+    return int(retry("eth_getBlockByNumber", [hex(number), False])["timestamp"], 16)
+
+
+def build(st):
     ids, tokens, events, seen = {}, {}, [], set()
+    dropped = collections.Counter(swap=0, migration=0, dust=0)
     for log in sorted(st["logs"], key=lambda x: (int(x["blockNumber"], 16), int(x["logIndex"], 16))):
         key = (log["transactionHash"], log["logIndex"])
-        kind = log["topics"][0][:10]
-        if key in seen or kind not in (WRAPPED, UNWRAPPED) or int(log["blockNumber"], 16) < low:
+        if key in seen or log["topics"][0][:10] not in (WRAPPED, UNWRAPPED):
             continue
         seen.add(key)
-        token = "0x" + log["topics"][1][-40:]
+        forwarder, kind, token, account, raw = parse(log)
+        why = excluded(forwarder, kind, account)
+        if why:
+            dropped[why] += 1
+            continue
         if token not in tokens:
             tokens[token] = token_info(token)
         symbol, dec = tokens[token]
-        amount = int(log["data"], 16) / 10 ** dec
-        account = ids.setdefault(log["topics"][2][-40:], len(ids))
-        events.append([int(log["blockTimestamp"], 16), 0 if kind == WRAPPED else 1, symbol, amount, account])
-    dust = lambda e: e[3] < (0.01 if e[2] in ("USDT", "USDC") else 0.00001)
-    kept = [e for e in events if not dust(e)]
-    return {"chain": "BNB Smart Chain", "forwarders": FORWARDERS, "fromBlock": low, "toBlock": st["head"],
-            "fromTs": low_ts, "toTs": head_ts, "dustDropped": len(events) - len(kept), "events": kept}
+        amount = raw / 10 ** dec
+        if amount < (0.01 if symbol in ("USDT", "USDC") else 0.00001):
+            dropped["dust"] += 1
+            continue
+        events.append([int(log["blockTimestamp"], 16), 0 if kind == WRAPPED else 1, symbol, amount,
+                       ids.setdefault(account, len(ids)), int(log["blockNumber"], 16)])
+    return {"chain": "BNB Smart Chain", "forwarders": FORWARDERS, "fromBlock": START_BLOCK, "toBlock": st["head"],
+            "fromTs": START_TS, "toTs": block_time(st["head"]), "dropped": dict(dropped), "events": events}
 
 
 def main():
+    st = {"head": 0, "done": [], "logs": []}
     if os.path.exists("state.json"):
         with open("state.json") as f:
             st = json.load(f)
-    else:
-        st = {"head": int(call(RPCS[0][0], "eth_blockNumber", []), 16) - 20, "done": [], "logs": []}
-    low = collect(float(sys.argv[1]), st)
+    # Move the head forward only once the previous range is complete, so short runs can finish it.
+    if not gaps(st["head"], [tuple(x) for x in st["done"]], 10 ** 9):
+        st["head"] = int(retry("eth_blockNumber", []), 16) - 20
+    left = collect(float(sys.argv[1]), st)
     with open("state.json", "w") as f:
         json.dump(st, f)
-    data = build(st, low)
+    if left:
+        print("incomplete: %d blocks left, run again (data.js not written)" % left)
+        sys.exit(1)
+    data = build(st)
     with open("data.js", "w") as f:
         f.write("window.BLENDIN_DATA=" + json.dumps(data, separators=(",", ":")) + ";\n")
-    print("window days", round((data["toTs"] - data["fromTs"]) / 86400, 2), "events", len(data["events"]), "low", low)
+    print("window days", round((data["toTs"] - data["fromTs"]) / 86400, 2), "events", len(data["events"]),
+          "dropped", data["dropped"])
 
 
 if __name__ == "__main__":

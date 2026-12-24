@@ -1,0 +1,40 @@
+// Drop-in warning box for a withdrawal screen. Needs core.js first. Text only, no network, no storage.
+(function () {
+  "use strict";
+  const B = window.BlendIn;
+  const TITLES = { exposed: ["Changing the amount will not help", "high"], "stands out": ["This would stand out", "high"],
+    "be careful": ["Be careful", "medium"], "blends in better": ["Blends in better", "ok"] };
+  const el = (tag, text, cls) => { const n = document.createElement(tag); if (text) n.textContent = text; if (cls) n.className = cls; return n; };
+  const fmt = (x) => x.toLocaleString("en-US", { maximumFractionDigits: 6 });
+
+  // Render the review of `plan` into `box` and return it, so the host can decide what to do with its own button.
+  function show(box, events, plan, now) {
+    const r = B.review(events, plan, now);
+    const flags = el("ul");
+    for (const f of r.flags) flags.append(el("li", f.text, f.level));
+    box.replaceChildren(el("div", TITLES[r.level][0], "verdict " + TITLES[r.level][1]), flags,
+      el("p", `Accounts that deposited a matching amount: ${r.depositors}. Similar withdrawals seen: ${r.sameCount} by ${r.sameAccounts} account(s).`, "mut"));
+
+    const options = r.level === "blends in better" ? [] : B.suggest(events, plan, now);
+    if (options.length) {
+      const list = el("ul");
+      for (const o of options) {
+        const text = o.parts.map(fmt).join(" + ") + " " + plan.token + (o.parts.length > 1 ? ", one at a time on different days" : "") +
+          (o.left ? ` (leave ${fmt(o.left)} in the shielded pool)` : "");
+        list.append(el("li", text));
+      }
+      box.append(el("b", "Amounts that pass the same check"), list,
+        el("p", "Parts sent to one address can still be added up, so use separate new addresses or take less." + (plan.hoursSinceDeposit < 24 ? " Wait at least a day first." : ""), "mut"));
+    } else if (r.level !== "blends in better" && plan.destination === "new") {
+      box.append(el("p", "The data holds no smaller amount that passes the check. Keeping the money in the pool a while longer is the safer choice.", "mut"));
+    }
+
+    const first = options[0] ? options[0].parts[0] : plan.destination === "new" && r.level === "blends in better" ? plan.withdraw : undefined;
+    const open = el("a", first ? `Copy ${fmt(first)} and open AnomaPay` : "Open AnomaPay", "btn");
+    open.href = "https://anomapay.app/"; open.target = "_blank"; open.rel = "noopener noreferrer";
+    if (first && navigator.clipboard) open.addEventListener("click", () => navigator.clipboard.writeText(String(first)).catch(() => {}));
+    box.append(open);
+    return r;
+  }
+  window.BlendInWidget = { show };
+})();

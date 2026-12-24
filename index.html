@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<link rel="icon" href="data:,">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
 <title>BlendIn: will your AnomaPay withdrawal stand out?</title>
 <style>
 :root{--bg:#10131a;--card:#181d27;--line:#2a3242;--fg:#e9edf5;--mut:#9aa6bb;--acc:#7ee0c3;--bad:#ff8d7a;--mid:#ffd166}
@@ -12,8 +13,10 @@ main{max-width:760px;margin:0 auto;padding:28px 18px 60px}h1{font-size:30px;line
 .mut{color:var(--mut);font-size:14px}section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;margin:18px 0}
 label{display:block;font-size:14px;color:var(--mut);margin:0 0 4px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
 input,select,button{width:100%;padding:10px;border-radius:9px;border:1px solid var(--line);background:#0d1017;color:var(--fg);font:inherit}
-button{background:var(--acc);color:#06231b;font-weight:600;border:0;margin-top:14px;cursor:pointer}
-#verdict{font-size:24px;font-weight:700;margin:16px 0 6px}li{margin:6px 0}.high{color:var(--bad)}.medium{color:var(--mid)}.ok{color:var(--acc)}
+button,.btn{background:var(--acc);color:#06231b;font-weight:600;border:0;margin-top:14px;cursor:pointer}
+button.alt{background:#0d1017;color:var(--fg);border:1px solid var(--line);margin:0}.examples{margin-bottom:14px}
+.btn{display:inline-block;padding:10px 16px;border-radius:9px;text-decoration:none}a.btn{color:#06231b}
+.verdict{font-size:24px;font-weight:700;margin:16px 0 6px}li{margin:6px 0}.high{color:var(--bad)}.medium{color:var(--mid)}.ok{color:var(--acc)}
 table{width:100%;border-collapse:collapse;font-size:14px}td,th{border-top:1px solid var(--line);padding:8px 6px;text-align:left;vertical-align:top}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.stats b{display:block;font-size:26px}a{color:var(--acc)}
 </style>
@@ -21,18 +24,27 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{border-top:1px so
 <body>
 <main>
 <h1>Will your AnomaPay withdrawal stand out?</h1>
+<p><b>It checks where the money is going, not only how much:</b> sending a withdrawal back to the address that deposited undoes the privacy, whatever the amount.</p>
 <p class="mut">AnomaPay hides transfers inside its shielded pool. Money going <em>in</em> and coming <em>out</em> is still public. Check your amount and timing before you withdraw. Everything runs in your browser: nothing you type is sent anywhere, and no wallet is needed.</p>
 
 <section>
 <h2>Check a withdrawal</h2>
+<p class="mut">Try an example, then replace it with your own numbers.</p>
+<div class="grid examples" id="examples">
+<button type="button" class="alt" data-example="same">Back to the same address</button>
+<button type="button" class="alt" data-example="odd">An odd amount, 2 hours later</button>
+<button type="button" class="alt" data-example="better">A better way out</button>
+</div>
 <div class="grid">
 <div><label for="token">Token</label><select id="token"></select></div>
+<div><label for="destination">Where will it go? (required)</label><select id="destination"><option value="">Choose</option><option value="same">The address I deposited from</option><option value="linked">An address that has sent or received with it</option><option value="new">A new address with no link to it</option></select></div>
 <div><label for="withdraw">Amount you will withdraw</label><input id="withdraw" inputmode="decimal" placeholder="e.g. 137.42"></div>
 <div><label for="deposit">Your deposit (optional)</label><input id="deposit" inputmode="decimal" placeholder="e.g. 137.42"></div>
 <div><label for="hours">Hours since you deposited (optional)</label><input id="hours" inputmode="decimal" placeholder="e.g. 2"></div>
 </div>
 <button id="go" type="button">Check</button>
-<div id="result" aria-live="polite"><div id="verdict"></div><ul id="flags"></ul><p class="mut" id="detail"></p></div>
+<div id="result" aria-live="polite"></div>
+<p class="mut">BlendIn never touches your funds: you withdraw in AnomaPay itself. See how a wallet could show this warning on its own screen in the <a href="demo/withdraw.html">demo withdraw screen</a>.</p>
 </section>
 
 <section>
@@ -40,8 +52,9 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{border-top:1px so
 <p class="mut" id="window"></p>
 <div class="stats" id="stats"></div>
 <p id="match"></p>
-<h2>Amounts other people use</h2>
-<table id="popular"><thead><tr><th>Token</th><th>Amount</th><th>Distinct accounts (in or out)</th></tr></thead><tbody></tbody></table>
+<p id="reuse"></p>
+<h2>Amounts with company</h2>
+<table id="popular"><thead><tr><th>Token</th><th>Amount</th><th>Accounts that deposited it (within 1%)</th><th>Accounts that withdrew it</th></tr></thead><tbody></tbody></table>
 <p class="mut">A common amount helps only if you can live with it. Splitting one odd amount into common ones, at different times, is better than one odd withdrawal. Several unusual-looking withdrawals to the same address can still be added up.</p>
 </section>
 
@@ -58,11 +71,12 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{border-top:1px so
 
 <section>
 <h2>Method and limits</h2>
-<p class="mut">Data: the <code>Wrapped</code> and <code>Unwrapped</code> events of the <a href="https://github.com/anoma/anomapay-erc20-forwarder" rel="noreferrer">AnomaPay ERC20 forwarder</a> on BNB Smart Chain. Addresses are replaced with numbers before publishing and are never shown. Very small test amounts are left out. This is a snapshot, not a live feed, and it covers BNB Chain only. The checks are simple amount and timing heuristics: they do not break AnomaPay's cryptography, they cannot prove that two events belong together, and a "blends in better" result is not a guarantee of privacy. Independent project, not affiliated with AnomaPay or Anoma.</p>
+<p class="mut">Data: the <code>Wrapped</code> and <code>Unwrapped</code> events of the <a href="https://github.com/anoma/anomapay-erc20-forwarder" rel="noreferrer">AnomaPay ERC20 forwarder</a> on BNB Smart Chain. Addresses are replaced with numbers before publishing and are never shown. <span id="dropped"></span> This is a snapshot, not a live feed, and it covers BNB Chain only. The checks are simple amount and timing heuristics: they do not break AnomaPay's cryptography, they cannot prove that two events belong together, and a "blends in better" result is not a guarantee of privacy. Independent project, not affiliated with AnomaPay or Anoma.</p>
 </section>
 </main>
 <script src="data.js"></script>
 <script src="core.js"></script>
+<script src="widget.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

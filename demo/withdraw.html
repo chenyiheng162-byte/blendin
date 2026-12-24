@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>BlendIn demo: a warning on a withdraw screen</title>
+<style>
+:root{--bg:#10131a;--card:#181d27;--line:#2a3242;--fg:#e9edf5;--mut:#9aa6bb;--acc:#7ee0c3;--bad:#ff8d7a;--mid:#ffd166}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,sans-serif}
+main{max-width:520px;margin:0 auto;padding:24px 16px 60px}h1{font-size:22px}a{color:var(--acc)}.mut{color:var(--mut);font-size:14px}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin:14px 0}
+label{display:block;font-size:14px;color:var(--mut);margin:10px 0 4px}code{word-break:break-all;font-size:12px}#pay{display:block}
+input,select,button{width:100%;padding:10px;border-radius:9px;border:1px solid var(--line);background:#0d1017;color:var(--fg);font:inherit}
+button{background:var(--acc);color:#06231b;font-weight:600;border:0;margin-top:14px;cursor:pointer}button:disabled{opacity:.4;cursor:default}
+.verdict{font-size:20px;font-weight:700;margin:12px 0 4px}.high{color:var(--bad)}.medium{color:var(--mid)}.ok{color:var(--acc)}li{margin:6px 0}
+.btn{display:inline-block;margin-top:10px;font-size:14px}
+</style>
+</head>
+<body>
+<main>
+<p class="mut"><a href="../">Back to BlendIn</a></p>
+<h1>Demo withdraw screen</h1>
+<p class="mut">A made-up wallet screen showing where the BlendIn warning goes: before the confirm button. <b>Nothing is settled here.</b> There is no wallet, no AnomaPay backend and no transaction.</p>
+<section>
+<div class="mut">Demo Pay Address, generated and checked in your browser with <code>@anomaorg/anoma-app-sdk</code> 2.0.1. Random and throwaway: never send anything to it.</div>
+<code id="pay"></code>
+<div class="mut" id="paycheck"></div>
+</section>
+<section>
+<label for="token">Token</label><select id="token"></select>
+<label for="withdraw">Amount to withdraw</label><input id="withdraw" inputmode="decimal" value="137.42">
+<label for="destination">Where will it go?</label><select id="destination"><option value="">Choose</option><option value="same">The address I deposited from</option><option value="linked">An address that has sent or received with it</option><option value="new">A new address with no link to it</option></select>
+<div id="result" aria-live="polite"></div>
+<button id="confirm" type="button" disabled>Confirm withdrawal (demo)</button>
+<p class="mut" id="done"></p>
+</section>
+</main>
+<script src="../data.js"></script>
+<script src="../core.js"></script>
+<script src="../widget.js"></script>
+<script src="sdk.bundle.js"></script>
+<script src="withdraw.js"></script>
+</body>
+</html>

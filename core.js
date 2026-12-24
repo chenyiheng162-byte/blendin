@@ -27,38 +27,85 @@
     if (!(x > 0)) return 0;
     return x.toPrecision(12).replace(/e.*$/, "").replace(".", "").replace(/^0+/, "").replace(/0+$/, "").length;
   }
-  // Amounts used by the most distinct accounts, in either direction.
-  function popular(events, token, limit) {
-    const m = new Map();
-    for (const e of events) {
-      if (e[2] !== token) continue;
-      if (significantDigits(e[3]) > 2) continue;
-      if (!m.has(e[3])) m.set(e[3], new Set());
-      m.get(e[3]).add(e[4]);
-    }
-    return [...m].map(([amount, s]) => ({ amount, accounts: s.size }))
-      .sort((a, b) => b.accounts - a.accounts || a.amount - b.amount).slice(0, limit);
+  const TOL = 0.01;
+  // An amount needs this many distinct depositing accounts behind it before the check calls it good.
+  const ENOUGH = 3;
+  const DESTINATIONS = ["same", "linked", "new"];
+  // Distinct accounts that deposited an amount which could pair with this withdrawal.
+  const cover = (events, token, amount, now) => new Set(candidates(events, token, amount, now, TOL).map((e) => e[4])).size;
+  // Round amounts that enough accounts have deposited, best covered first.
+  function popular(events, token, limit, now) {
+    const amounts = new Set(events.filter((e) => e[2] === token && significantDigits(e[3]) <= 2).map((e) => e[3]));
+    return [...amounts].map((amount) => ({ amount, depositors: cover(events, token, amount, now), withdrawers: crowd(events, token, 1, amount, TOL).accounts }))
+      .filter((p) => p.depositors >= ENOUGH)
+      .sort((a, b) => b.depositors - a.depositors || a.amount - b.amount).slice(0, limit);
   }
-  // Review a planned withdrawal. `deposit` is optional (the caller's own earlier deposit).
+  // Withdrawals that went to an address which had deposited earlier. `events` must be in chain order.
+  function reuse(events) {
+    const depositors = new Set(), accounts = new Set();
+    let withdrawals = 0, back = 0;
+    for (const e of events) {
+      if (e[1] === 0) depositors.add(e[4]);
+      else {
+        withdrawals++;
+        if (depositors.has(e[4])) { back++; accounts.add(e[4]); }
+      }
+    }
+    return { withdrawals, back, accounts: accounts.size };
+  }
+  // Review a planned withdrawal. `deposit` and `hoursSinceDeposit` are optional (the caller's own earlier deposit).
+  // `destination` is required: "same" (the address that deposited), "linked" (has a public transfer with it) or "new".
   function review(events, plan, now) {
-    const { token, withdraw, deposit, hoursSinceDeposit } = plan;
+    const { token, withdraw, deposit, hoursSinceDeposit, destination } = plan;
     if (!(withdraw > 0) || !Number.isFinite(withdraw)) throw new RangeError("withdraw must be a positive number");
-    const same = crowd(events, token, 1, withdraw, 0.01);
-    const cand = candidates(events, token, withdraw, now, 0.01);
+    if (!DESTINATIONS.includes(destination)) throw new RangeError("destination must be same, linked or new");
+    const same = crowd(events, token, 1, withdraw, TOL);
+    const depositors = cover(events, token, withdraw, now);
     const flags = [];
+    const flag = (id, level, text) => flags.push({ id, level, text });
+    if (destination === "same") flag("same-address", "high", "You are withdrawing to the address you deposited from. Both addresses are public, so an observer can connect the two without comparing amounts. Changing the amount does not help: use an address with no public link to it.");
+    if (destination === "linked") flag("linked-address", "high", "The receiving address has a public transfer with your deposit address. An observer can follow it. Changing the amount does not help: use an address with no public link to it.");
+    if (depositors === 1) flag("lone-match", "high", "Only one account deposited this amount (or up to 1% more) of this token in the data. An observer would look there first.");
+    else if (depositors === 0) flag("no-match", "medium", "No single deposit in the data matches this amount, so the amount alone points to nobody. Deposits that add up to it can still be matched.");
+    else if (depositors < ENOUGH) flag("few-matches", "medium", `Only ${depositors} accounts deposited a matching amount.`);
     const digits = significantDigits(withdraw);
-    if (digits > 3) flags.push({ id: "fingerprint", level: "high", text: `The amount has ${digits} significant digits. Unusual amounts act like a serial number.` });
-    if (same.accounts < 3) flags.push({ id: "small-crowd", level: "high", text: same.accounts ? `Only ${same.accounts} account(s) withdrew a similar amount of this token in the data window.` : "No account withdrew a similar amount of this token in the data window." });
-    if (deposit > 0 && withdraw <= deposit * 1.000001 && withdraw >= deposit * 0.99)
-      flags.push({ id: "round-trip", level: "high", text: "You are taking out about what you put in. An observer can pair the two by amount." });
+    if (digits > 3) flag("fingerprint", "medium", `The amount has ${digits} significant digits. Unusual amounts act like a serial number.`);
+    if (depositors < ENOUGH && deposit > 0 && withdraw <= deposit * 1.000001 && withdraw >= deposit * 0.99)
+      flag("round-trip", "high", "You are taking out about what you put in, and few others deposited that much. An observer can pair the two by amount.");
     if (hoursSinceDeposit >= 0 && hoursSinceDeposit < 24) {
       const others = events.filter((e) => e[2] === token && e[1] === 0 && e[0] >= now - hoursSinceDeposit * 3600).length;
-      flags.push({ id: "too-soon", level: others < 5 ? "high" : "medium", text: `Less than a day since your deposit: this snapshot records ${others} public deposit(s) of this token in that span before it ends. Waiting lets more arrive.` });
+      flag("too-soon", others < 5 ? "high" : "medium", `Less than a day since your deposit: this snapshot records ${others} public deposit(s) of this token in that span before it ends. Waiting lets more arrive.`);
     }
-    const level = flags.some((f) => f.level === "high") ? "stands out" : flags.length ? "be careful" : "blends in better";
-    return { level, flags, sameAccounts: same.accounts, sameCount: same.count, candidateDeposits: cand.length };
+    const level = destination === "same" ? "exposed" : flags.some((f) => f.level === "high") ? "stands out" : flags.length ? "be careful" : "blends in better";
+    return { level, flags, depositors, sameAccounts: same.accounts, sameCount: same.count };
   }
-  const api = { DAY, crowd, candidates, matchStats, significantDigits, popular, review };
+  // Up to three other ways to take out at most the same amount. Every part passes review() on its own
+  // (without the waiting check, which no amount can fix). Nothing is offered for a linked address.
+  function suggest(events, plan, now) {
+    if (plan.destination !== "new") return [];
+    const max = plan.withdraw * (1 + 1e-9);
+    const good = popular(events, plan.token, Infinity, now)
+      .filter((p) => review(events, { ...plan, withdraw: p.amount, hoursSinceDeposit: undefined }, now).level === "blends in better")
+      .map((p) => p.amount);
+    const fits = good.filter((a) => a <= max);
+    const split = [];
+    let rest = max;
+    while (split.length < 4) {
+      const part = Math.max(0, ...fits.filter((a) => a <= rest));
+      if (!part) break;
+      split.push(part);
+      rest -= part;
+    }
+    const out = [], seen = new Set([String(plan.withdraw)]);
+    for (const parts of [split, [Math.max(0, ...fits)], ...fits.map((a) => [a])]) {
+      if (out.length === 3 || !parts.length || !parts[0] || seen.has(String(parts))) continue;
+      seen.add(String(parts));
+      const left = plan.withdraw - parts.reduce((x, y) => x + y, 0);
+      out.push({ parts, left: left > 1e-9 ? Number(left.toPrecision(10)) : 0 });
+    }
+    return out;
+  }
+  const api = { DAY, crowd, candidates, matchStats, significantDigits, popular, reuse, review, suggest };
   if (typeof module !== "undefined") module.exports = api;
   else root.BlendIn = api;
 })(this);
