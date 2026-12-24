@@ -37,8 +37,8 @@ Open `index.html`. It is static and asks for no wallet. A pasted Pay Address is 
 The main page makes one kind of network request of its own: when it loads it asks a public BNB Chain RPC node
 (`bsc-rpc.publicnode.com`, or `bsc-dataseed.bnbchain.org` if that fails) for the USDT and USDC balances of the two
 forwarder contracts, so the result card can say what share of them a USDT or USDC withdrawal is. **The node sees the
-visitor's IP address**, as any server you connect to does. The request holds only token and contract addresses: no
-amount, Pay Address or anything else typed into the page. If it fails, or you are offline, that line is simply not
+visitor's IP address**, as any server you connect to does, and the browser tells it which site the request comes from.
+The request holds only token and contract addresses: no amount, Pay Address or anything else typed into the page. If it fails, or you are offline, that line is simply not
 shown; the check itself does not use it. A later check retries after a failure. The demo withdraw screen and the
 drop-in widget do not do this.
 
