@@ -21,7 +21,8 @@ in, can give away what the pool was meant to hide. Before you withdraw, BlendIn:
 | Part | Status |
 | --- | --- |
 | Events in `data.js` | Real: AnomaPay ERC20 forwarder logs on BNB Smart Chain, checkable with `scripts/verify.py` |
-| The check, the suggestions, the page | Real, runs entirely in your browser |
+| The check, the suggestions, the page | Real, runs in your browser |
+| Pool share line | Real: current `balanceOf` of the forwarder contracts, read from a public RPC node; hidden if unavailable |
 | "Open AnomaPay" button | A plain link to https://anomapay.app/enter (it can copy an amount; the withdrawal is not pre-filled) |
 | `demo/withdraw.html` | **Demo**: a made-up wallet screen. No wallet, no AnomaPay backend, no transaction |
 | Pay Address check on the main page | Real: `isValidPayAddress` from `@anomaorg/anoma-app-sdk` 2.0.1 (format and checksum only, not ownership) |
@@ -31,8 +32,15 @@ in, can give away what the pool was meant to hide. Before you withdraw, BlendIn:
 
 ## Use
 
-Open `index.html`. It is static and asks for no wallet. The pages make no network requests of their own; a pasted Pay
-Address is checked in the browser.
+Open `index.html`. It is static and asks for no wallet. A pasted Pay Address is checked in the browser.
+
+The main page makes one kind of network request of its own: when it loads it asks a public BNB Chain RPC node
+(`bsc-rpc.publicnode.com`, or `bsc-dataseed.bnbchain.org` if that fails) for the USDT and USDC balances of the two
+forwarder contracts, so the result card can say what share of them a USDT or USDC withdrawal is. **The node sees the
+visitor's IP address**, as any server you connect to does. The request holds only token and contract addresses: no
+amount, Pay Address or anything else typed into the page. If it fails, or you are offline, that line is simply not
+shown; the check itself does not use it. A later check retries after a failure. The demo withdraw screen and the
+drop-in widget do not do this.
 
 To put the warning on your own withdrawal screen, include three files and call one function
 (`demo/withdraw.js` is a complete example):
@@ -98,12 +106,13 @@ is two or more days old.
 
 Account addresses are replaced with sequential numbers before the snapshot is written, and are never displayed.
 The tool offers no search by address or transaction and never asks for one.
+Opening the page contacts its web host and, for the pool share line, a public RPC node (see [Use](#use)).
 
 ## Limits
 
 Address, amount and timing heuristics only. They do not break AnomaPay's cryptography and cannot prove that two events
-belong together, and a good result is not a guarantee. BNB Chain only. A snapshot, not a live feed: it is only as new as
-the last successful refresh. Sums of several deposits or withdrawals are not analysed. Whether your receiving address is linked to your
+belong together, and a good result is not a guarantee. BNB Chain only. The check uses a snapshot, not a live feed: it is
+only as new as the last successful refresh. The pool share line is a size comparison, not a privacy measure. Sums of several deposits or withdrawals are not analysed. Whether your receiving address is linked to your
 depositing one is your own answer; BlendIn does not check it. Independent project, not affiliated with AnomaPay or
 Anoma. Built with AI assistance.
 

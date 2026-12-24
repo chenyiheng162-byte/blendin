@@ -78,6 +78,22 @@
     if (bad || !plan.destination) { $("result").replaceChildren(el("p", bad ? "Enter positive numbers." : "Choose where the withdrawal will go.", "medium")); return; }
     // "Now" is the end of the snapshot: the page knows nothing newer.
     window.BlendInWidget.show($("result"), D.events, plan, D.toTs);
+    showShare(plan);
+  };
+  // Asked once per visit, with the same request whatever is typed. If it fails, the line stays hidden
+  // and the next check tries again.
+  let pool;
+  const readPool = () => (pool ||= window.PoolShare.balances(D.forwarders, (url, init) => fetch(url, init))
+    .then((held) => { if (!held) pool = undefined; return held; }));
+  const showShare = ({ token, withdraw }) => {
+    const line = el("p", "", "mut");
+    line.id = "poolshare";
+    line.hidden = true;
+    $("result").querySelector("p.mut").after(line);
+    readPool().then((held) => {
+      const text = window.PoolShare.share(withdraw, held?.[token], token);
+      if (text) { line.textContent = text; line.hidden = false; }
+    });
   };
   $("go").addEventListener("click", check);
 
