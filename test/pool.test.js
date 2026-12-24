@@ -32,17 +32,20 @@ test("falls back to the second node, and gives null when neither answers in full
   assert.strictEqual(await P.balances(F, async () => { throw new Error("offline"); }), null);
 });
 
-test("a node that never answers is given up on", async () => {
+test("a node that never answers is given up on, and the next one is asked", async () => {
   const hang = (url, { signal }) => new Promise((_, no) => signal.addEventListener("abort", () => no(new Error("aborted"))));
-  assert.strictEqual(await P.balances(F, hang, 20), null);
+  assert.strictEqual(await P.balances(F, hang, [20, 20]), null);
+  const stuckFirst = (url, init) => (url === P.RPCS[0] ? hang(url, init) : Promise.resolve(node([1n, 2n, 3n, 4n])));
+  assert.deepStrictEqual(await P.balances(F, stuckFirst, [20, 1000]), { USDT: 3, USDC: 7 });
 });
 
 test("the sentence", () => {
-  assert.match(P.share(137.42, 1838.6256, "USDT"), /^This is about 7\.5% of the 1,839 USDT that /);
-  assert.match(P.share(1000, 1838.6256, "USDT"), /about 54%/);
-  assert.match(P.share(0.5, 1838.6256, "USDT"), /less than 0\.1%/);
-  assert.match(P.share(2000, 1838.6256, "USDT"), /^This is more than the 1,839 USDT/);
-  for (const [amount, held] of [[undefined, 10], [NaN, 10], [-1, 10], [1, 0], [1, undefined]]) assert.strictEqual(P.share(amount, held, "USDT"), "");
+  const at = new Date("2026-12-24T11:20:59Z");
+  assert.match(P.share(137.42, 1838.6256, "USDT", at), /^This is about 7\.5% of the 1,839 USDT held by AnomaPay's forwarder contracts on BNB Chain \(read live, 2026-12-24 11:20 UTC\)\.$/);
+  assert.match(P.share(1000, 1838.6256, "USDT", at), /about 54%/);
+  assert.match(P.share(0.5, 1838.6256, "USDT", at), /less than 0\.1%/);
+  assert.match(P.share(2000, 1838.6256, "USDT", at), /^This is more than the 1,839 USDT/);
+  for (const [amount, held] of [[undefined, 10], [NaN, 10], [-1, 10], [1, 0], [1, undefined]]) assert.strictEqual(P.share(amount, held, "USDT", at), "");
 });
 
 test("the page is allowed to reach these two nodes and nothing else", () => {

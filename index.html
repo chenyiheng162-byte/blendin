@@ -25,7 +25,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{border-top:1px so
 <main>
 <h1>Will your AnomaPay withdrawal stand out?</h1>
 <p><b>It checks where the money is going, not only how much:</b> sending a withdrawal back to the address that deposited undoes the privacy, whatever the amount.</p>
-<p class="mut">AnomaPay hides transfers inside its shielded pool. Money going <em>in</em> and coming <em>out</em> is still public. Check your amount and timing before you withdraw. The check runs in your browser: nothing you type is sent anywhere, and no wallet is needed. The page also reads the current USDT and USDC balances of AnomaPay's forwarder contracts from a public BNB Chain RPC node, which sees your IP address; that request never contains your amounts or addresses.</p>
+<p class="mut">AnomaPay hides transfers inside its shielded pool. Money going <em>in</em> and coming <em>out</em> is still public. Check your amount and timing before you withdraw. The check runs in your browser: nothing you type is sent anywhere, and no wallet is needed. The page also reads the USDT and USDC balances of AnomaPay's forwarder contracts from a public BNB Chain RPC node, which sees your IP address; that request never contains your amounts or addresses.</p>
 
 <section>
 <h2>Check a withdrawal</h2>
@@ -85,7 +85,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{border-top:1px so
 
 <section>
 <h2>Method and limits</h2>
-<p class="mut">Data: the <code>Wrapped</code> and <code>Unwrapped</code> events of the <a href="https://github.com/anoma/anomapay-erc20-forwarder" rel="noreferrer">AnomaPay ERC20 forwarder</a> on BNB Smart Chain. Addresses are replaced with numbers before publishing and are never shown. <span id="dropped"></span> The check uses a snapshot, not a live feed (only the pool share line reads current balances, and it does not change the verdict), and it covers BNB Chain only. The checks are simple amount and timing heuristics: they do not break AnomaPay's cryptography, they cannot prove that two events belong together, and a "blends in better" result is not a guarantee of privacy. Independent project, not affiliated with AnomaPay or Anoma.</p>
+<p class="mut">Data: the <code>Wrapped</code> and <code>Unwrapped</code> events of the <a href="https://github.com/anoma/anomapay-erc20-forwarder" rel="noreferrer">AnomaPay ERC20 forwarder</a> on BNB Smart Chain. Addresses are replaced with numbers before publishing and are never shown. <span id="dropped"></span> The check uses a snapshot, not a live feed (only the pool share line reads live balances, and it does not change the verdict), and it covers BNB Chain only. The checks are simple amount and timing heuristics: they do not break AnomaPay's cryptography, they cannot prove that two events belong together, and a "blends in better" result is not a guarantee of privacy. Independent project, not affiliated with AnomaPay or Anoma.</p>
 </section>
 </main>
 <script src="data.js"></script>

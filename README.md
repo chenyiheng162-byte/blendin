@@ -22,7 +22,7 @@ in, can give away what the pool was meant to hide. Before you withdraw, BlendIn:
 | --- | --- |
 | Events in `data.js` | Real: AnomaPay ERC20 forwarder logs on BNB Smart Chain, checkable with `scripts/verify.py` |
 | The check, the suggestions, the page | Real, runs in your browser |
-| Pool share line | Real: current `balanceOf` of the forwarder contracts, read from a public RPC node; hidden if unavailable |
+| Pool share line | Real: `balanceOf` of the forwarder contracts, read from a public RPC node when the page loads and shown with the time; hidden if unavailable |
 | "Open AnomaPay" button | A plain link to https://anomapay.app/enter (it can copy an amount; the withdrawal is not pre-filled) |
 | `demo/withdraw.html` | **Demo**: a made-up wallet screen. No wallet, no AnomaPay backend, no transaction |
 | Pay Address check on the main page | Real: `isValidPayAddress` from `@anomaorg/anoma-app-sdk` 2.0.1 (format and checksum only, not ownership) |
@@ -112,9 +112,10 @@ Opening the page contacts its web host and, for the pool share line, a public RP
 
 Address, amount and timing heuristics only. They do not break AnomaPay's cryptography and cannot prove that two events
 belong together, and a good result is not a guarantee. BNB Chain only. The check uses a snapshot, not a live feed: it is
-only as new as the last successful refresh. The pool share line is a size comparison, not a privacy measure. Sums of several deposits or withdrawals are not analysed. Whether your receiving address is linked to your
-depositing one is your own answer; BlendIn does not check it. Independent project, not affiliated with AnomaPay or
-Anoma. Built with AI assistance.
+only as new as the last successful refresh. The pool share line is a size comparison, not a privacy measure. Sums of
+several deposits or withdrawals are not analysed. Whether your receiving address is linked to your depositing one is
+your own answer; BlendIn does not check it. Independent project, not affiliated with AnomaPay or Anoma. Built with AI
+assistance.
 
 ## Sources
 

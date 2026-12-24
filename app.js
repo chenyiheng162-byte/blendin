@@ -80,18 +80,18 @@
     window.BlendInWidget.show($("result"), D.events, plan, D.toTs);
     showShare(plan);
   };
-  // Asked once per visit, with the same request whatever is typed. If it fails, the line stays hidden
+  // Read once per page load, with the same request whatever is typed. If it fails, the line stays hidden
   // and the next check tries again.
   let pool;
   const readPool = () => (pool ||= window.PoolShare.balances(D.forwarders, (url, init) => fetch(url, init))
-    .then((held) => { if (!held) pool = undefined; return held; }));
+    .then((held) => { if (!held) pool = undefined; return held && { ...held, at: new Date() }; }));
   const showShare = ({ token, withdraw }) => {
     const line = el("p", "", "mut");
     line.id = "poolshare";
     line.hidden = true;
     $("result").querySelector("p.mut").after(line);
     readPool().then((held) => {
-      const text = window.PoolShare.share(withdraw, held?.[token], token);
+      const text = window.PoolShare.share(withdraw, held?.[token], token, held?.at);
       if (text) { line.textContent = text; line.hidden = false; }
     });
   };
