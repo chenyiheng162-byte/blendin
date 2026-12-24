@@ -21,7 +21,7 @@ in, can give away what the pool was meant to hide. Before you withdraw, BlendIn:
 | Part | Status |
 | --- | --- |
 | Events in `data.js` | Real: AnomaPay ERC20 forwarder logs on BNB Smart Chain, checkable with `scripts/verify.py` |
-| Events newer than `data.js` | Real: the same logs, read by the browser from public RPC nodes (`live.js`). Not reconciled against balances as the snapshot is; if anything fails the page counts the snapshot alone and says when it ends |
+| Events newer than `data.js` | Real: the same logs, read by the browser from public RPC nodes (`live.js`). They must add up to the contracts' balances; if they do not, or a read fails, the page counts the snapshot alone and says when it ends |
 | The check, the suggestions, the page | Real, runs in your browser |
 | Pool share line | Real: `balanceOf` of the forwarder contracts, read from a public RPC node when the page loads and shown with the time; hidden if unavailable |
 | "Open AnomaPay" button | A plain link to https://anomapay.app/enter (it can copy an amount; the withdrawal is not pre-filled) |
@@ -38,10 +38,17 @@ Open `index.html`. It is static and asks for no wallet. A pasted Pay Address is 
 The main page talks to public BNB Chain RPC nodes, for two things:
 
 - **Newer events.** `eth_blockNumber`, one `eth_getBlockByNumber`, then `eth_getLogs` for the two forwarder contracts
-  from the block after the snapshot to 40 blocks behind the head, 5000 blocks per request and two at a time
-  (`bsc.api.pocket.network`, then `bsc-rpc.publicnode.com`, which only serves recent blocks). A day after a snapshot
-  that is about 40 requests. All of them must answer; after 45 seconds, more than 300,000 blocks (about a day and a
-  half) or any missing range, the page counts the snapshot alone and says so.
+  from the block after the snapshot to 40 blocks behind the head, 5000 blocks per request and three at a time.
+  `bsc-rpc.publicnode.com` is asked first for the last 9,000 blocks and serves nothing much older;
+  `bsc.api.pocket.network` serves the rest. That one is a gateway to many operators, and in our tests on 24 December
+  2026 it refused 13 of 30 identical 5000-block requests ("block range exceeds maximum 500") and answered the other
+  17, so a refused request is sent again, up to 16 times. It also limits how many requests one address may make: then
+  the read pauses and goes on. All ranges must answer: after 90 seconds, more than 300,000 blocks (about a day and a
+  half) or any missing range, the page counts the snapshot alone and says so. A six-hour gap is about 10 ranges.
+- **A check on those events.** One batch of `balanceOf` calls for the tokens in the snapshot, at the same block. The
+  balance at the snapshot plus deposits minus withdrawals must equal it exactly, so an event a node leaves out does
+  not go unnoticed: on a mismatch only the snapshot is counted. If no node gives the balances, the page says the events
+  were not checked.
 - **Pool share.** The USDT and USDC balances of the forwarder contracts (`bsc-rpc.publicnode.com`, or
   `bsc-dataseed.bnbchain.org`).
 
@@ -64,10 +71,14 @@ To put the warning on your own withdrawal screen (`demo/integrate.html` is this,
 ```
 
 `mount` shows the result from the snapshot at once, then redraws it with newer events, how far they go and the
-same-day crowd. It resolves to the final review (`{ level, flags, depositors, ... }`), or `null` if the box has since
-been given another plan. A `Content-Security-Policy` on your page needs both nodes in `connect-src`. Copy the files
+crowd of the last day and week. It resolves to the final review (`{ level, flags, depositors, ... }`), or `null` if the box has since
+been given another plan. A `Content-Security-Policy` on your page needs the three nodes in `RPCS` (`live.js`) in `connect-src`. Copy the files
 into your own app: do not load scripts from someone else's site into a wallet. Leave out `live.js` for no network
 requests at all, or call `BlendInWidget.show` as `demo/withdraw.js` does.
+
+**Refresh `data.js` daily**, for example with a scheduled job that copies it from this repository and runs
+`scripts/verify.py` before you publish it. A copy older than about a day and a half is too far behind for the browser
+to catch up from; the box then counts the old data alone and says how many days old it is.
 
 `destination` is `"same"`, `"linked"` or `"new"` and is required. The page never asks for a public chain address.
 
@@ -102,7 +113,7 @@ The sample is small and a few active accounts can dominate it.
     python3 scripts/fetch.py 1500         # rebuild data.js; resumable, run again until it finishes
     python3 scripts/verify.py             # after fetch.py: look every row up again, then reconcile balances
 
-`fetch.py` uses free public nodes and the Python standard library; a first full run takes over an hour and they
+`verify.py` also re-reads the balances the browser starts its check from (`held` in `data.js`). `fetch.py` uses free public nodes and the Python standard library; a first full run takes over an hour and they
 rate-limit. On the 24 December snapshot `verify.py` looked up all 139 rows again with 0 mismatches, and for each of the 14 tokens in the
 logs, deposits minus withdrawals plus migrated balances equalled the forwarder's on-chain balance. That second check
 needs the `state.json` written by `fetch.py`.
@@ -129,7 +140,8 @@ Opening the page contacts its web host and public RPC nodes (see [Use](#use)).
 
 ## Limits
 
-Address, amount and timing heuristics only. A public node could leave out or invent recent events. They do not break AnomaPay's cryptography and cannot prove that two events
+Address, amount and timing heuristics only. The browser trusts public nodes: the balance check
+catches an event left out, but not nodes that agree on a false story, nor who deposited. The heuristics do not break AnomaPay's cryptography and cannot prove that two events
 belong together, and a good result is not a guarantee. BNB Chain only. Without a successful live read the check is only
 as new as the last successful refresh. The pool share line is a size comparison, not a privacy measure. Sums of
 several deposits or withdrawals are not analysed. Whether your receiving address is linked to your depositing one is

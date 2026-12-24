@@ -97,14 +97,17 @@
     $("result").querySelector("p.mut").after(note, sameDay);
     showShare(plan);
   };
-  // Read once per page load; after a failure, pressing Check tries again.
+  // Read when the page loads. Pressing Check reads again after a failure or once the last read is ten minutes old.
   let newer, reading;
-  const readNewer = () => (reading ||= window.LiveRead.read(D, (url, init) => fetch(url, init)).then((r) => {
+  const readNewer = () => {
+    if (newer?.ok && Date.now() - newer.at > 600000) reading = undefined;
+    return (reading ||= window.LiveRead.read(D, (url, init) => fetch(url, init)).then((r) => {
     newer = r;
     if (r.ok) now = r; else reading = undefined;
     drawCrowd();
     if (shown) render(shown);
   }));
+  };
   // Read once per page load, with the same request whatever is typed. If it fails, the line stays hidden
   // and the next check tries again.
   let pool;

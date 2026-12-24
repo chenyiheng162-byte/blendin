@@ -33,6 +33,10 @@ def main():
         if not found:
             print("MISMATCH", block, symbol, amount)
     print("rows checked %d, mismatches %d" % (len(rows), bad))
+    # The browser compares newer events with these balances, so they have to be right.
+    same = fetch.held(list(data["tokens"]), data["toBlock"]) == data["held"]
+    print("held balances at the last block", "OK" if same else "DIFFERENT")
+    bad += not same
 
     if not os.path.exists("state.json"):
         print("no state.json: completeness not checked")

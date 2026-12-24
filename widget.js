@@ -45,7 +45,7 @@
     return r;
   }
 
-  let live; // one chain read per page, shared by every mount
+  let live, readAt; // one chain read shared by every mount, repeated once it is ten minutes old
   const latest = new WeakMap(); // box -> its newest plan, so a late answer cannot overwrite a newer one
 
   // show() with the built-in snapshot at once, then again when the newer events have arrived.
@@ -61,7 +61,8 @@
     };
     const first = draw(D, L ? "Reading newer events from the chain..." : "");
     if (!L) return first;
-    live ||= L.read(D, (url, init) => fetch(url, init)).then((r) => { if (!r.ok) live = undefined; return r; });
+    if (readAt && Date.now() - readAt > 600000) live = readAt = undefined;
+    live ||= L.read(D, (url, init) => fetch(url, init)).then((r) => { if (r.ok) readAt = r.at; else live = undefined; return r; });
     const data = await live;
     return latest.get(box) === mine ? draw(data, L.status(data)) : null;
   }

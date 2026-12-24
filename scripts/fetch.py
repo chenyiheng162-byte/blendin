@@ -136,6 +136,12 @@ def block_time(number):
     return int(retry("eth_getBlockByNumber", [hex(number), False])["timestamp"], 16)
 
 
+def held(tokens, block):
+    """Raw amount of each token the two forwarders hold together at `block`, as strings (too big for JSON numbers)."""
+    return {token: str(sum(int(retry("eth_call", [{"to": token, "data": "0x70a08231" + f[2:].lower().rjust(64, "0")}, hex(block)]), 16)
+                           for f in FORWARDERS)) for token in tokens}
+
+
 def build(st):
     ids, tokens, events, seen = {}, {}, [], set()
     dropped = collections.Counter(swap=0, migration=0, dust=0)
@@ -160,6 +166,7 @@ def build(st):
                        ids.setdefault(account, len(ids)), int(log["blockNumber"], 16)])
     return {"chain": "BNB Smart Chain", "forwarders": FORWARDERS, "fromBlock": START_BLOCK, "toBlock": st["head"],
             "fromTs": START_TS, "toTs": block_time(st["head"]), "dropped": dict(dropped), "tokens": {a.lower(): list(v) for a, v in tokens.items()},
+            "held": held([a.lower() for a in tokens], st["head"]),
             "accounts": [tag(a) for a in ids], "events": events}
 
 
