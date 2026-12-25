@@ -120,8 +120,9 @@ The sample is small and a few active accounts can dominate it.
 
 ### Withdrawals arrive a little short
 
-- **Until 5 December the gap was flat.** 33 of the 100 USDT and USDC withdrawals are exactly 0.02 below a whole number (0.98
-  alone 14 times, by 13 accounts), 7 are exactly 0.01 below and 16 are whole. The last one at 0.02 is from 5 December.
+- **Until 5 December one gap keeps showing up.** 33 of the 100 USDT and USDC withdrawals are exactly 0.02 below a whole number
+  (0.98 alone 14 times, by 13 accounts), 7 are exactly 0.01 below, 16 are whole and the other 44 are none of these. The last
+  one at 0.02 is from 5 December.
 - **Later it varies.** On 22 December one address put in 1 USDT and received 0.9718 sixteen minutes later. The day before,
   another put in 2 and received 1.9856 after three minutes. Those are short by 0.0282 and 0.0144.
 
