@@ -65,12 +65,14 @@
       const box = el("div", label, "mut"); box.prepend(el("b", String(n))); $("stats").append(box);
     }
     const m = B.matchStats(now.events, 0.01);
-    if (m.total) $("match").textContent = `Of ${m.total} withdrawals in this window, ${m.one} (${Math.round((100 * m.one) / m.total)}%) equal exactly one earlier deposit of the same token (within 1%), ${m.many} match several, and ${m.none} match none (split, combined, received inside the pool, or deposited before the window). A single match is a lead for an observer, not proof.`;
+    if (m.total) $("match").textContent = `Of ${m.total} withdrawals in this window, ${m.one} (${Math.round((100 * m.one) / m.total)}%) equal exactly one earlier deposit of the same token (within 1%, or 0.03 for USDT and USDC), ${m.many} match several, and ${m.none} match none (split, combined, received inside the pool, or deposited before the window). A single match is a lead for an observer, not proof.`;
     for (const t of tokens) for (const p of B.popular(now.events, t, 4, now.toTs)) {
       const tr = document.createElement("tr");
       tr.append(el("td", t), el("td", fmt(p.amount)), el("td", String(p.depositors)), el("td", String(p.withdrawers)));
       $("popular").tBodies[0].append(tr);
     }
+    const f = B.feeMarks(now.events);
+    $("fee").textContent = f.two ? `Withdrawals can arrive a little short. ${f.two} of ${f.total} in USDT and USDC are exactly 0.02 below a whole number, the last on ${new Date(f.lastTwo * 1000).toISOString().slice(0, 10)}. Later gaps vary: on 22 December 2026 an address that had put in 1 USDT received 0.9718. An observer can allow for that, so this check does too: it also counts deposits up to 0.03 larger than what you take out.` : "";
     const u = B.reuse(now.events);
     $("reuse").textContent = `${u.back} of ${u.withdrawals} withdrawals went back to an address that had deposited earlier, involving ${u.accounts} account(s). Those can be linked without looking at amounts. The sample is small and a few active accounts can dominate it.`;
     $("dropped").textContent = `Left out: ${D.dropped.swap} events where the other side is AnomaPay's generic-call forwarder (used for swaps), ${D.dropped.migration} forwarder migration events and ${D.dropped.dust} very small test amounts.`;

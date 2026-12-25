@@ -154,12 +154,13 @@
 
   // How much company a withdrawal of `amount` has had in the last day and week up to the end of the data.
   function recent(r, token, amount) {
+    const room = (root.BlendIn || require("./core.js")).slack(token, amount, 0.01); // the same allowance for a fee as in the check
     if (!(amount > 0)) return "";
     const accounts = (hit) => new Set(hit.map((e) => e[4])).size;
     const [day, week] = [1, 7].map((days) => {
       const span = r.events.filter((e) => e[2] === token && e[0] > r.toTs - days * DAY && e[0] <= r.toTs);
-      return [accounts(span.filter((e) => e[1] === 0 && e[3] >= amount * (1 - 1e-9) && e[3] <= amount * 1.01)),
-        accounts(span.filter((e) => e[1] === 1 && Math.abs(e[3] - amount) <= amount * 0.01 + 1e-12))];
+      return [accounts(span.filter((e) => e[1] === 0 && e[3] >= amount * (1 - 1e-9) && e[3] <= amount + room)),
+        accounts(span.filter((e) => e[1] === 1 && Math.abs(e[3] - amount) <= room))];
     });
     return `Same amount, same time: in the 24 hours up to ${utc(r.toTs)}, ${day[0]} account(s) deposited a matching amount of ${token} and ${day[1]} withdrew a similar one. In the 7 days up to then: ${week[0]} and ${week[1]}.`;
   }

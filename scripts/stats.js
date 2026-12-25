@@ -7,6 +7,7 @@ const deposits = D.events.filter((e) => e[1] === 0).length;
 console.log(`window ${iso(D.fromTs)} to ${iso(D.toTs)} (${((D.toTs - D.fromTs) / B.DAY).toFixed(1)} days), blocks ${D.fromBlock} to ${D.toBlock}`);
 console.log(`events ${D.events.length}: ${deposits} deposits, ${D.events.length - deposits} withdrawals, ${new Set(D.events.map((e) => e[4])).size} accounts`);
 console.log("left out", D.dropped);
+console.log("USDT and USDC withdrawals just below a whole number (0.02 / 0.01), last at 0.02", B.feeMarks(D.events));
 console.log("address reuse", B.reuse(D.events));
 console.log("earlier matching deposits per withdrawal (events)", B.matchStats(D.events, 0.01));
 const levels = {};

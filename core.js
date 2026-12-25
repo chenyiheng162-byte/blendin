@@ -3,15 +3,20 @@
   "use strict";
   const DAY = 86400;
   // events: [timestamp, dir (0 = deposit, 1 = withdrawal), token, amount (number), accountId]
-  const near = (a, b, tol) => Math.abs(a - b) <= b * tol + 1e-12;
+  // What arrives can be a little less than what went in, and a share alone does not cover a small amount. Until
+  // 5 December 2026 many USDT withdrawals were exactly 0.02 below a whole number (see feeMarks). Later the gap
+  // varies: the address that put in 1 USDT and took out 0.9718 is short by 0.0282. Hence room for 0.03.
+  const FLAT = 0.02, ROOM = { USDT: 0.03, USDC: 0.03 };
+  const slack = (token, amount, tol) => Math.max(amount * tol, ROOM[token] || 0) + 1e-9;
+  const near = (a, b, room) => Math.abs(a - b) <= room;
   function crowd(events, token, dir, amount, tol) {
-    const hit = events.filter((e) => e[2] === token && e[1] === dir && near(e[3], amount, tol));
+    const hit = events.filter((e) => e[2] === token && e[1] === dir && near(e[3], amount, slack(token, amount, tol)));
     return { count: hit.length, accounts: new Set(hit.map((e) => e[4])).size };
   }
-  // Deposits that happened before `ts` and are equal to the withdrawal, or up to `tol` larger (fees).
+  // Deposits that happened before `ts` and are equal to the withdrawal, or larger by no more than a fee.
   function candidates(events, token, amount, ts, tol) {
     return events.filter((e) => e[2] === token && e[1] === 0 && e[0] < ts &&
-      e[3] >= amount * (1 - 1e-9) && e[3] <= amount * (1 + tol));
+      e[3] >= amount * (1 - 1e-9) && e[3] <= amount + slack(token, amount, tol));
   }
   function matchStats(events, tol) {
     const out = { total: 0, none: 0, one: 0, many: 0 };
@@ -20,6 +25,18 @@
       const n = candidates(events, w[2], w[3], w[0], tol).length;
       out.total++;
       out[n === 0 ? "none" : n === 1 ? "one" : "many"]++;
+    }
+    return out;
+  }
+  // How many USDT and USDC withdrawals sit exactly 0.02, or exactly 0.01, below a whole number.
+  function feeMarks(events) {
+    const out = { total: 0, two: 0, one: 0, lastTwo: 0 };
+    for (const [ts, dir, token, amount] of events) {
+      if (dir !== 1 || !ROOM[token]) continue;
+      out.total++;
+      const gap = Math.ceil(amount - 1e-9) - amount;
+      if (Math.abs(gap - FLAT) < 1e-9) { out.two++; out.lastTwo = Math.max(out.lastTwo, ts); }
+      else if (Math.abs(gap - 0.01) < 1e-9) out.one++;
     }
     return out;
   }
@@ -35,7 +52,7 @@
   const cover = (events, token, amount, now) => new Set(candidates(events, token, amount, now, TOL).map((e) => e[4])).size;
   // Round amounts that enough accounts have deposited, best covered first.
   function popular(events, token, limit, now) {
-    const amounts = new Set(events.filter((e) => e[2] === token && significantDigits(e[3]) <= 2).map((e) => e[3]));
+    const amounts = new Set(events.filter((e) => e[2] === token && e[1] === 0 && significantDigits(e[3]) <= 2).map((e) => e[3]));
     return [...amounts].map((amount) => ({ amount, depositors: cover(events, token, amount, now), withdrawers: crowd(events, token, 1, amount, TOL).accounts }))
       .filter((p) => p.depositors >= ENOUGH)
       .sort((a, b) => b.depositors - a.depositors || a.amount - b.amount).slice(0, limit);
@@ -61,18 +78,23 @@
     if (!DESTINATIONS.includes(destination)) throw new RangeError("destination must be same, linked or new");
     const same = crowd(events, token, 1, withdraw, TOL);
     const depositors = cover(events, token, withdraw, now);
+    // The room for a fee must not hide that a single account deposited just this amount.
+    const exact = new Set(candidates(events, token, withdraw, now, TOL).filter((e) => e[3] <= withdraw * (1 + TOL)).map((e) => e[4])).size;
+    const roundTrip = deposit > 0 && withdraw <= deposit * 1.000001 && withdraw >= deposit - slack(token, deposit, TOL);
     const flags = [];
     const flag = (id, level, text) => flags.push({ id, level, text });
     if (destination === "same") flag("same-address", "high", "You are withdrawing to the address you deposited from. Both addresses are public, so an observer can connect the two without comparing amounts. Changing the amount does not help: use an address with no public link to it.");
     if (destination === "linked") flag("linked-address", "high", "The receiving address has a public transfer with your deposit address. An observer can follow it. Changing the amount does not help: use an address with no public link to it.");
-    if (depositors === 1) flag("lone-match", "high", "Only one account deposited this amount (or up to 1% more) of this token in the data. An observer would look there first.");
-    else if (depositors === 0) flag("no-match", "medium", deposit > 0 && withdraw <= deposit * 1.000001 && withdraw >= deposit * 0.99
+    if (depositors === 1) flag("lone-match", "high", "Only one account deposited this amount of this token (or slightly more, to allow for a fee) in the data. An observer would look there first.");
+    else if (exact === 1 && depositors < ENOUGH) flag("lone-match", "high", "Only one account deposited this amount of this token in the data; the other matches are slightly larger. An observer would look there first.");
+    else if (depositors === 0) flag("no-match", "medium", roundTrip
       ? "No deposit of this amount is in the data counted here. A deposit made after the data ends is still public, and yours may be the only match."
       : "No single deposit counted here matches this amount, so within this data the amount alone points to nobody. Several deposits that add up to it, or one made after the data ends, can still be matched.");
     else if (depositors < ENOUGH) flag("few-matches", "medium", `Only ${depositors} accounts deposited a matching amount.`);
-    const digits = significantDigits(withdraw);
+    // 10.98 is 11 minus the fee, not an odd amount.
+    const digits = Math.min(significantDigits(withdraw), significantDigits(withdraw + (ROOM[token] ? FLAT : 0)));
     if (digits > 3) flag("fingerprint", "medium", `The amount has ${digits} significant digits. Unusual amounts act like a serial number.`);
-    if (depositors < ENOUGH && deposit > 0 && withdraw <= deposit * 1.000001 && withdraw >= deposit * 0.99)
+    if (depositors < ENOUGH && roundTrip)
       flag("round-trip", "high", "You are taking out about what you put in, and few others deposited that much. An observer can pair the two by amount.");
     if (hoursSinceDeposit >= 0 && hoursSinceDeposit < 24) {
       const others = events.filter((e) => e[2] === token && e[1] === 0 && e[0] >= now - hoursSinceDeposit * 3600).length;
@@ -107,7 +129,7 @@
     }
     return out;
   }
-  const api = { DAY, crowd, candidates, matchStats, significantDigits, popular, reuse, review, suggest };
+  const api = { DAY, crowd, candidates, matchStats, feeMarks, slack, significantDigits, popular, reuse, review, suggest };
   if (typeof module !== "undefined") module.exports = api;
   else root.BlendIn = api;
 })(this);

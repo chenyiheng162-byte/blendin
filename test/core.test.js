@@ -12,6 +12,27 @@ test("candidates only include earlier deposits of the same token within fees", (
   assert.strictEqual(B.candidates(ev, "USDT", 137.1, 500, 0.01).length, 1);
   assert.strictEqual(B.candidates(ev, "USDT", 10, 150, 0.01).length, 1);
 });
+test("a flat fee does not hide a match, a round trip or a round amount", () => {
+  const paid = [[1, 0, "USDT", 0.5, 1], [2, 0, "USDT", 11, 2], [3, 0, "XAN", 0.5, 3]];
+  const ids = (withdraw, deposit) => B.review(paid, plan({ withdraw, deposit }), 1000).flags.map((f) => f.id);
+  assert.deepStrictEqual(ids(0.48, 0.5), ["lone-match", "round-trip"]);
+  assert.deepStrictEqual(ids(10.98), ["lone-match"]);
+  assert.deepStrictEqual(ids(0.4712, 0.5), ["lone-match", "fingerprint", "round-trip"], "the later, uneven gap");
+  assert.deepStrictEqual(ids(0.46, 0.5), ["no-match"]);
+  assert.strictEqual(B.candidates(paid, "XAN", 0.48, 1000, 0.01).length, 0, "only USDT and USDC show such a fee");
+});
+test("room for a fee does not hide that one account deposited just this amount", () => {
+  const paid = [[1, 0, "USDT", 0.07, 1], [2, 0, "USDT", 0.1, 2]];
+  assert.deepStrictEqual(B.review(paid, plan({ withdraw: 0.07 }), 1000).flags.map((f) => f.id), ["lone-match"]);
+});
+test("the address that put in 1 USDT and received 0.9718 is matched with its deposit", () => {
+  const out = D.events.find((e) => e[1] === 1 && Math.abs(e[3] - 0.97178) < 1e-5);
+  assert.ok(B.candidates(D.events, out[2], out[3], out[0], 0.01).some((e) => e[4] === out[4] && e[3] === 1));
+});
+test("fee marks count withdrawals just below a whole number", () => {
+  const out = [0.98, 4.98, 8.99, 1, 0.982, 0.5].map((a, i) => [i, 1, "USDT", a, i]);
+  assert.deepStrictEqual(B.feeMarks([...out, [9, 0, "USDT", 0.98, 9], [9, 1, "XAN", 0.98, 9]]), { total: 6, two: 2, one: 1, lastTwo: 1 });
+});
 test("match stats split withdrawals into none / one / many", () => {
   assert.deepStrictEqual(B.matchStats(ev, 0.01), { total: 3, none: 1, one: 1, many: 1 });
 });
@@ -69,6 +90,10 @@ test("snapshot starts at the forwarder's deployment and holds no swap forwarder 
   assert.ok(D.fromTs <= Date.UTC(2026, 10, 20) / 1000);
   assert.ok(D.dropped.swap > 0);
   assert.ok(D.events.every((e, i) => i === 0 || e[5] >= D.events[i - 1][5]));
+});
+test("1 USDT arriving as 0.98 has company, like 1", () => {
+  const depositors = (withdraw) => B.review(D.events, plan({ withdraw }), D.toTs).depositors;
+  assert.ok(depositors(1) >= 5 && depositors(0.98) >= 5);
 });
 test("every amount the page recommends passes its own check", () => {
   for (const token of new Set(D.events.map((e) => e[2])))

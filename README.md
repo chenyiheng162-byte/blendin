@@ -14,7 +14,7 @@ token movements. Sending money back to the address that deposited it, or taking 
 in, can give away what the pool was meant to hide. Before you withdraw, BlendIn:
 
 - asks where the money is going, and says so when no amount can help (same address, or one linked to it),
-- counts the distinct accounts that had deposited a matching amount,
+- counts the distinct accounts that had deposited a matching amount, allowing for [what goes missing on the way](#withdrawals-arrive-a-little-short),
 - flags unusual amounts, amount round trips and short waits,
 - offers other amounts or splits, each passed through the same check before it is shown,
 - ends with a plain link to AnomaPay: the withdrawal itself happens there, not in BlendIn,
@@ -105,18 +105,37 @@ not been opened in the live app or used for a payment. A link shows its address,
 
 ## What the snapshot shows
 
-From the forwarder's first block on 19 November 2026 to 24 December 2026 (34.5 days, blocks 134566344 to 141191617):
+From the forwarder's first block on 19 November 2026 to 24 December 2026 (35.1 days, blocks 134566344 to 141300094):
 139 events (38 deposits, 101 withdrawals, 74 accounts). The page computes its own numbers from `data.js`, so after a
 refresh they are newer than the ones written here.
 
 - **14 of the 101 withdrawals went back to an address that had deposited earlier**, involving 5 accounts.
-- 7 withdrawals match exactly one earlier deposit by amount (within 1%), 4 match several, 90 match none.
+- 6 withdrawals match exactly one earlier deposit by amount (within 1%, or 0.03 for USDT and USDC), 7 match several, 88 match none.
 - Left out: 40 swap events (the other side is AnomaPay's `GenericCallForwarder`, `0xd6809e7f...2bcc`; all 20 such
-  transactions unwrap one token and wrap another), 12 forwarder migration events and 24 very small test amounts.
+  transactions unwrap one token and wrap another), 12 forwarder migration events and 25 very small test amounts.
 - Checking every USDT amount from 0.1 to 1000 in steps of 0.1 (new address, no deposit given): 2 "blends in better",
-  9991 "be careful", 7 "would stand out". Very few amounts have company yet, and the check says so.
+  9990 "be careful", 8 "would stand out". Very few amounts have company yet, and the check says so.
 
 The sample is small and a few active accounts can dominate it.
+
+### Withdrawals arrive a little short
+
+- **Until 5 December the gap was flat.** 33 of the 100 USDT and USDC withdrawals are exactly 0.02 below a whole number (0.98
+  alone 14 times, by 13 accounts), 7 are exactly 0.01 below and 16 are whole. The last one at 0.02 is from 5 December.
+- **Later it varies.** On 22 December one address put in 1 USDT and received 0.9718 sixteen minutes later. The day before,
+  another put in 2 and received 1.9856 after three minutes. Those are short by 0.0282 and 0.0144.
+
+AnomaPay's SDK describes a base fee plus a percentage, so we read the gaps as fees. That is an inference: a fee is paid
+inside the pool and does not show on chain.
+
+It matters because an observer can allow for the gap. BlendIn used to allow only 1%. For the 0.9718 above it said that the
+amount "points to nobody", although five accounts, that one included, had deposited 1. For 0.5 in and 0.48 out it said
+the same, although only two accounts had deposited 0.5. It now counts deposits up to 0.03 larger for these two tokens,
+and still warns when a single account deposited just the amount you ask about and there is little other company.
+
+Asked about each of the 100 withdrawals again (new address, against the 24 December snapshot), 25 verdicts change. 19 go
+from "be careful" to "blends in better": an amount such as 0.98 has the same five depositors as 1. 6 go to "would stand
+out". `node scripts/stats.js` prints the counts.
 
 ## Reproduce
 
