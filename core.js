@@ -129,7 +129,15 @@
     }
     return out;
   }
-  const api = { DAY, crowd, candidates, matchStats, feeMarks, slack, significantDigits, popular, reuse, review, suggest };
+  // A typed amount. "1,500" and "1,500.25" use the comma for thousands. "1,5" could mean 1.5 or 15, so it is refused
+  // (NaN) instead of being guessed. Empty is undefined.
+  function parseAmount(text) {
+    const s = String(text ?? "").trim().replace(/[\s_]/g, "");
+    if (s === "") return undefined;
+    if (s.includes(",")) return /^[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(s) ? Number(s.replace(/,/g, "")) : NaN;
+    return Number(s);
+  }
+  const api = { parseAmount, DAY, crowd, candidates, matchStats, feeMarks, slack, significantDigits, popular, reuse, review, suggest };
   if (typeof module !== "undefined") module.exports = api;
   else root.BlendIn = api;
 })(this);

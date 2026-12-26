@@ -79,12 +79,12 @@
   };
   drawCrowd();
 
-  const num = (id) => { const s = $(id).value.trim().replace(/,/g, ""); return s === "" ? undefined : Number(s); };
+  const num = (id) => window.BlendIn.parseAmount($(id).value);
   const check = () => {
     const plan = { token: $("token").value, destination: $("destination").value, withdraw: num("withdraw"), deposit: num("deposit"), hoursSinceDeposit: num("hours") };
     const bad = !(plan.withdraw > 0) || !Number.isFinite(plan.withdraw) ||
       [plan.deposit, plan.hoursSinceDeposit].some((v) => v !== undefined && !(Number.isFinite(v) && v >= 0));
-    if (bad || !plan.destination) { shown = undefined; $("result").replaceChildren(el("p", bad ? "Enter positive numbers." : "Choose where the withdrawal will go.", "medium")); return; }
+    if (bad || !plan.destination) { shown = undefined; $("result").replaceChildren(el("p", bad ? (["withdraw", "deposit", "hours"].some((id) => Number.isNaN(num(id)) && $(id).value.includes(",")) ? "Write decimals with a dot, for example 1.5. A comma is read as thousands, as in 1,500." : "Enter positive numbers."): "Choose where the withdrawal will go.", "medium")); return; }
     shown = plan;
     render(plan);
   };

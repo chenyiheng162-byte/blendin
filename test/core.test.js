@@ -110,3 +110,18 @@ test("the 137.42 round trip stays red and never says the amount points to nobody
   assert.ok(flags.every((f) => !f.text.includes("points to nobody")));
   assert.strictEqual(B.review(D.events, plan({ withdraw: 137.42, deposit: 137.42 }), D.toTs).level, "stands out");
 });
+
+test("typed amounts: a comma is thousands or it is refused, never guessed", () => {
+  const { parseAmount } = require("../core.js");
+  assert.strictEqual(parseAmount(""), undefined);
+  assert.strictEqual(parseAmount("  "), undefined);
+  assert.strictEqual(parseAmount("1,500"), 1500);
+  assert.strictEqual(parseAmount("1,500.25"), 1500.25);
+  assert.strictEqual(parseAmount("12.5"), 12.5);
+  assert.ok(Number.isNaN(parseAmount("1,5")), "a European 1,5 is not 15");
+  assert.ok(Number.isNaN(parseAmount("12,50")));
+  assert.ok(Number.isNaN(parseAmount("0,005")), "0,005 is not 5");
+  assert.ok(Number.isNaN(parseAmount("0,500")));
+  assert.ok(Number.isNaN(parseAmount("1,50,0")));
+  assert.ok(Number.isNaN(parseAmount("abc")));
+});
