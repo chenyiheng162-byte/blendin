@@ -33,6 +33,11 @@ test("links to other hosts are never called payment requests", () => {
 test("claim links and red envelopes are recognised as money", () => {
   for (const p of ["/claim/abc", "/personal/claim/abc", "/personal/red-envelope/abc"]) assert.strictEqual(P.read("https://anomapay.app" + p, ok).kind, "claim");
 });
+test("a claim link is called out with www or http in front, and such a payment link still is not trusted", () => {
+  for (const front of ["www.anomapay.app", "https://www.anomapay.app", "http://anomapay.app"])
+    assert.strictEqual(P.read(front + "/personal/claim/abc", ok).kind, "claim", front);
+  assert.strictEqual(P.read(theirs.replace("https://anomapay.app", "www.anomapay.app"), ok).kind, "foreign");
+});
 test("bad amounts, tokens and addresses are refused", () => {
   for (const amount of ["0", "0.0", "-1", "1e5", "1,000", "", "1|2"]) assert.throws(() => P.build({ payAddress, token: "bsc:usdt", amount }, ok), RangeError, amount);
   assert.throws(() => P.build({ payAddress, token: "bsc|usdt", amount: "1" }, ok), RangeError);

@@ -30,7 +30,11 @@
       $("payee").value = "";
       return say("high", "That is a claim link: whoever holds it can take the money. Do not paste it into other sites, this one included (it was cleared and not sent anywhere). Open it only in AnomaPay.");
     }
-    if (link.kind === "foreign") return say("high", `This link goes to ${link.host}, not anomapay.app. Do not pay through it until you have asked the person who sent it.`);
+    if (link.kind === "foreign") {
+      // http:// or name@ in front of the right host must not read "goes to anomapay.app, not anomapay.app".
+      const odd = link.host === "anomapay.app" ? "This link is not written as https://anomapay.app/…" : `This link goes to ${link.host}, not anomapay.app.`;
+      return say("high", `${odd} Do not pay through it until you have asked the person who sent it.`);
+    }
     if (link.kind === "broken") return say("high", "This anomapay.app link is not a complete payment request. Part of it may be missing: ask them to send it again.");
     if (link.kind === "request") return say("ok", `This link asks you to pay ${link.amount} ${tokenName(link.token)} to ${short(link.payAddress)}. The address passes its checksum. Confirm the amount and the last characters with the person before paying.`, el("p", PRIVATE, "mut"), openLink(link.url));
     if (!sdk.isValidPayAddress(text)) return say("high", "Not a valid Pay Address. Look for a missing or changed character and ask them to send it again.");

@@ -38,10 +38,11 @@
   function read(text, isValid) {
     // A link is often copied without "https://". Read it the same way, so a claim link is still called out.
     let url;
-    try { url = new URL(/^anomapay\.app\//i.test(text) ? `https://${text}` : text); } catch { return { kind: "none" }; }
+    try { url = new URL(/^(www\.)?anomapay\.app\//i.test(text) ? `https://${text}` : text); } catch { return { kind: "none" }; }
     if (!/^https?:$/.test(url.protocol)) return { kind: "none" };
+    // A claim link on AnomaPay's own domain is called out however it is written: clearing it can only help.
+    if (/^(www\.)?anomapay\.app$/.test(url.hostname) && /^\/([a-z]+\/)?(claim|red-envelope)\/./.test(url.pathname)) return { kind: "claim" };
     if (url.origin !== ORIGIN || url.username || url.password) return { kind: "foreign", host: url.host };
-    if (/^\/([a-z]+\/)?(claim|red-envelope)\/./.test(url.pathname)) return { kind: "claim" };
     const data = /^\/(?:[a-z]+\/)?pay\/([^/]+)\/?$/.exec(url.pathname);
     try {
       const bytes = decode58(data[1]), payAddress = encode58(bytes.slice(0, ADDRESS_BYTES));
