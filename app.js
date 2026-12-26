@@ -131,6 +131,13 @@
     block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
   });
   $("go").addEventListener("click", () => { readNewer(); check(); reveal(); });
+  // A verdict or payment link on screen must belong to what is in the form: drop it as soon as that changes.
+  for (const id of ["token", "destination", "withdraw", "deposit", "hours"]) $(id).addEventListener("input", () => {
+    if (!shown) return;
+    shown = undefined;
+    $("result").replaceChildren(el("p", "You changed the form: press Check for a new answer.", "mut"));
+  });
+  for (const id of ["payee", "payamount", "paytoken"]) $(id).addEventListener(id === "paytoken" ? "change" : "input", () => $("payresult").replaceChildren());
 
   const fill = (token, destination, withdraw, deposit, hours) => {
     Object.assign($("token"), { value: token }); $("destination").value = destination;
