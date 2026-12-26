@@ -155,12 +155,13 @@
     return out;
   }
   // A typed amount. "1,500" and "1,500.25" use the comma for thousands. "1,5" could mean 1.5 or 15, so it is refused
-  // (NaN) instead of being guessed. Empty is undefined.
+  // (NaN) instead of being guessed. Only a plain decimal is read: "1e3", "0x10" and the like are refused
+  // rather than silently becoming 1000 or 16. Empty is undefined.
   function parseAmount(text) {
     const s = String(text ?? "").trim().replace(/[\s_]/g, "");
     if (s === "") return undefined;
     if (s.includes(",")) return /^[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(s) ? Number(s.replace(/,/g, "")) : NaN;
-    return Number(s);
+    return /^(\d+(\.\d*)?|\.\d+)$/.test(s) ? Number(s) : NaN;
   }
   const api = { parseAmount, DAY, crowd, candidates, matchStats, feeMarks, slack, significantDigits, popular, reuse, review, suggest, snapshotHeld };
   if (typeof module !== "undefined") module.exports = api;

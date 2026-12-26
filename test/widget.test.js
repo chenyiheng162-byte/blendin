@@ -155,3 +155,12 @@ test("a failed copy of the amount is said out loud, not swallowed", async () => 
   Object.defineProperty(globalThis, "navigator", { configurable: true, value: {} });
   assert.match(card(accounts(5)).textContent, /Copying is not available here: type 10 yourself\./);
 });
+
+test("no Open AnomaPay hand-off beside a same or linked address warning", () => {
+  for (const destination of ["same", "linked"]) {
+    const box = card(accounts(8), plan({ destination }));
+    assert.strictEqual(box.querySelector("a"), null, destination);
+    assert.doesNotMatch(box.textContent, /Open AnomaPay/);
+  }
+  assert.ok(card(accounts(2)).querySelector("a.btn"), "a new address still gets the hand-off");
+});

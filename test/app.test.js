@@ -42,6 +42,7 @@ const tick = () => new Promise((r) => setImmediate(r));
 test("a failed live read offers a retry, and the pool share line does not disappear", async () => {
   arrive({ ok: false, reason: "no node answered", events: BLENDIN_DATA.events, toTs: now, toBlock: 2 });
   await tick();
+  assert.match(byId("result").textContent, /Example result: these are sample numbers, not yours/);
   assert.match(byId("result").textContent, /Live read failed.*retry/);
   assert.match(byId("result").textContent, /Pool share unavailable/);
   const retry = byId("result").all().find((n) => n.tag === "button" && n.textContent === "Retry live read");
@@ -122,4 +123,15 @@ test("the throwaway sample does not leave its 12.5 in the amount box", () => {
   byId("paycheck").fire("click");
   assert.match(byId("payresult").textContent, /Valid Pay Address\. Send to it inside AnomaPay/);
   assert.doesNotMatch(byId("payresult").textContent, /12\.5|Payment link ready/);
+});
+
+test("token labels carry their event count, and the two Check buttons are told apart", () => {
+  const option = byId("token").children[0];
+  assert.strictEqual(option.value, "USDT");
+  assert.strictEqual(option.textContent, "USDT (1 event)");
+  const html = require("node:fs").readFileSync(require("node:path").join(__dirname, "../index.html"), "utf8");
+  assert.match(html, /id="go"[^>]*>Check withdrawal</);
+  assert.match(html, /id="paycheck"[^>]*>Check payment</);
+  assert.match(html, /Amount that will arrive \(after fees\)/);
+  assert.match(html, /Snapshot only \(no network\)/);
 });

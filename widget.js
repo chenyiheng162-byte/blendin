@@ -133,8 +133,10 @@
       (plan.token === "USDT" || plan.token === "USDC" ? `; ask for about 0.02 to 0.03 ${plan.token} more to cover the fee.` : ".") +
       (navigator.clipboard ? "" : ` Copying is not available here: type ${fmt(first)} yourself.`), "mut") : null;
     // With a good result the hand-off is in sight; otherwise it follows the reasons and the alternatives.
-    (good ? box : why).append(...(copied ? [copied] : []), open);
-    if (focused) box.querySelector(focused).focus({ preventScroll: true });
+    // No hand-off at all for the depositing or a linked address: an "Open AnomaPay" button beside
+    // "changing the amount will not help" invites carrying on with the very withdrawal warned about.
+    if (plan.destination === "new") (good ? box : why).append(...(copied ? [copied] : []), open);
+    if (focused) box.querySelector(focused)?.focus({ preventScroll: true });
     return r;
   }
 

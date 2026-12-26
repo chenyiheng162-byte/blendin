@@ -179,4 +179,7 @@ test("typed amounts: a comma is thousands or it is refused, never guessed", () =
   assert.ok(Number.isNaN(parseAmount("0,500")));
   assert.ok(Number.isNaN(parseAmount("1,50,0")));
   assert.ok(Number.isNaN(parseAmount("abc")));
+  for (const bad of ["1e3", "0x10", "+12", "-5", "Infinity", "1.2.3"]) assert.ok(Number.isNaN(parseAmount(bad)), bad);
+  assert.strictEqual(parseAmount(".5"), 0.5);
+  assert.strictEqual(parseAmount("12."), 12);
 });

@@ -5,7 +5,11 @@
   $("pay").textContent = address;
   $("paycheck").textContent = window.AnomaDemo.isValidPayAddress(address) ? "SDK check: valid format and checksum." : "SDK check: invalid.";
   for (const t of [...new Set(D.events.map((e) => e[2]))].sort((a, b) => (b === "USDT") - (a === "USDT"))) {
-    const o = document.createElement("option"); o.textContent = t; $("token").append(o);
+    const n = D.events.filter((e) => e[2] === t).length;
+    const o = document.createElement("option");
+    o.textContent = `${t} (${n} event${n === 1 ? "" : "s"})`;
+    o.value = t;
+    $("token").append(o);
   }
   // The confirm button stays off until the warning for exactly these inputs is on screen.
   // A red warning (exposed, or would stand out) also renames it and asks twice: a wallet copying

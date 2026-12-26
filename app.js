@@ -6,7 +6,13 @@
   const fmt = (x) => x.toLocaleString("en-US", { maximumFractionDigits: 6 });
   const tokens = [...new Set(D.events.map((e) => e[2]))]
     .sort((a, b) => D.events.filter((e) => e[2] === b).length - D.events.filter((e) => e[2] === a).length);
-  for (const t of tokens) $("token").append(el("option", t));
+  // The event count is on the label: a token with one event in the data cannot offer much company.
+  for (const t of tokens) {
+    const n = D.events.filter((e) => e[2] === t).length;
+    const option = el("option", `${t} (${n} event${n === 1 ? "" : "s"})`);
+    option.value = t;
+    $("token").append(option);
+  }
 
   // What is being counted: the snapshot at first, plus newer events once the chain has been read.
   let now = { events: D.events, toTs: D.toTs, toBlock: D.toBlock };
@@ -111,19 +117,23 @@
   drawCrowd();
 
   const num = (id) => window.BlendIn.parseAmount($(id).value);
-  const check = () => {
+  let shownExample = false;
+  const check = (example = false) => {
     const plan = { token: $("token").value, destination: $("destination").value, withdraw: num("withdraw"), deposit: num("deposit"), hoursSinceDeposit: num("hours") };
     plan.held = B.snapshotHeld(D, plan.token);
     const bad = !(plan.withdraw > 0) || !Number.isFinite(plan.withdraw) ||
       [plan.deposit, plan.hoursSinceDeposit].some((v) => v !== undefined && !(Number.isFinite(v) && v >= 0));
-    if (bad || !plan.destination) { shown = undefined; $("result").replaceChildren(el("p", bad ? (["withdraw", "deposit", "hours"].some((id) => Number.isNaN(num(id)) && $(id).value.includes(",")) ? "Write decimals with a dot, for example 1.5. A comma is read as thousands, as in 1,500." : "Enter positive numbers."): "Choose where the withdrawal will go.", "medium")); return; }
+    if (bad || !plan.destination) { shown = undefined; shownExample = false; $("result").replaceChildren(el("p", bad ? (["withdraw", "deposit", "hours"].some((id) => Number.isNaN(num(id)) && $(id).value.includes(",")) ? "Write decimals with a dot, for example 1.5. A comma is read as thousands, as in 1,500." : "Enter positive numbers."): "Choose where the withdrawal will go.", "medium")); return; }
     shown = plan;
+    shownExample = example;
     render(plan);
   };
   let shown; // the plan whose result is on screen
   // "Now" is the end of the data being counted: the page knows nothing newer.
   const render = (plan) => {
     window.BlendInWidget.show($("result"), now.events, plan, now.toTs, snapshotOnly() ? undefined : newer || "reading");
+    // The page runs an example on load: say so on the result, so it is not read as the visitor's numbers.
+    if (shownExample) $("result").prepend(el("p", "Example result: these are sample numbers, not yours. Change the form and press Check withdrawal for your own.", "mut"));
     const note = el("p", snapshotOnly()
       ? `Snapshot only (no network): counting the saved snapshot to ${new Date(D.toTs * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC. No node was asked anything.`
       : newer ? window.LiveRead.status(newer) : "Reading newer events from the chain; this result may change.", "mut");
@@ -192,7 +202,8 @@
   for (const id of ["token", "destination", "withdraw", "deposit", "hours"]) $(id).addEventListener("input", () => {
     if (!shown) return;
     shown = undefined;
-    $("result").replaceChildren(el("p", "You changed the form: press Check for a new answer.", "mut"));
+    shownExample = false;
+    $("result").replaceChildren(el("p", "You changed the form: press Check withdrawal for a new answer.", "mut"));
   });
   for (const id of ["payee", "payamount", "paytoken"]) $(id).addEventListener(id === "paytoken" ? "change" : "input", () => $("payresult").replaceChildren());
   $("snapshotonly").addEventListener("change", () => {
@@ -209,7 +220,7 @@
   const fill = (token, destination, withdraw, deposit, hours) => {
     Object.assign($("token"), { value: token }); $("destination").value = destination;
     $("withdraw").value = withdraw; $("deposit").value = deposit; $("hours").value = hours;
-    check();
+    check(true);
   };
   // The "better" example uses whatever amount currently has the most depositors.
   const best = () => B.popular(now.events, tokens[0], 1, now.toTs)[0];
