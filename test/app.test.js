@@ -81,3 +81,15 @@ test("a payment link does not outlive the address, amount or token it was made f
     assert.strictEqual(byId("payresult").textContent, "", id);
   }
 });
+
+test("a pasted payment link is opened rebuilt, without its query or fragment, and http is named", () => {
+  const theirs = "https://anomapay.app/personal/pay/7B7GPVHoXLYEsHFKVsV2EV3HexTspZ4EqGPUEyi7BcCiMEtxFSrvwvgxXgoj8LimbAJtZyBcMzxuLQcSPb17hrGXwKZrD85tCBcY4NQU9ZXriJcurMkdgjN5bBPhkGvW1foK6T4oCBDgLiBua5cCuxRP3S5wuAqoVjLPAdJ7b5NoipBmnYMBmVvikQ96pjVwtJf1kPRk29wnTiP";
+  byId("payee").value = theirs + "?x=1#frag";
+  byId("paycheck").fire("click");
+  const open = byId("payresult").all().find((n) => n.tag === "a");
+  assert.strictEqual(open.href, theirs);
+  byId("payee").value = theirs.replace("https://", "http://");
+  byId("paycheck").fire("click");
+  assert.match(byId("payresult").textContent, /uses http, not https/);
+  assert.doesNotMatch(byId("payresult").textContent, /goes to anomapay\.app, not anomapay\.app/);
+});

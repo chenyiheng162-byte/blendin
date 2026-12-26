@@ -39,10 +39,14 @@
     if (link.kind === "foreign") {
       // http:// or name@ in front of the right host must not read "goes to anomapay.app, not anomapay.app".
       const odd = link.host === "anomapay.app" ? "This link is not written as https://anomapay.app/…" : `This link goes to ${link.host}, not anomapay.app.`;
+      if (link.reason === "protocol") return say("high", "This link uses http, not https, so it is not opened here. Ask the person who sent it for the https link from AnomaPay, and do not pay through this one.");
       return say("high", `${odd} Do not pay through it until you have asked the person who sent it.`);
     }
     if (link.kind === "broken") return say("high", "This anomapay.app link is not a complete payment request. Part of it may be missing: ask them to send it again.");
-    if (link.kind === "request") return say("ok", `This link asks you to pay ${link.amount} ${tokenName(link.token)} to ${short(link.payAddress)}. The address passes its checksum. Confirm the amount and the last characters with the person before paying.`, el("p", PRIVATE, "mut"), openLink(link.url));
+    // Open a link rebuilt from the parsed request, not the pasted text: anything pasted after it
+    // (a query, a fragment) is not handed to AnomaPay.
+    if (link.kind === "request") return say("ok", `This link asks you to pay ${link.amount} ${tokenName(link.token)} to ${short(link.payAddress)}. The address passes its checksum. Confirm the amount and the last characters with the person before paying.`, el("p", PRIVATE, "mut"),
+      openLink(Pay.build({ payAddress: link.payAddress, token: link.token, amount: link.amount }, sdk.isValidPayAddress)));
     if (!sdk.isValidPayAddress(text)) return say("high", "Not a valid Pay Address. Look for a missing or changed character and ask them to send it again.");
     if (!amount) return say("ok", "Valid Pay Address. Send to it inside AnomaPay instead of withdrawing.", el("p", PRIVATE + " Add an amount to get a payment link for it.", "mut"));
     let url;
