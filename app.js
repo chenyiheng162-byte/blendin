@@ -69,7 +69,7 @@
       const box = el("div", label, "mut"); box.prepend(el("b", String(n))); $("stats").append(box);
     }
     const m = B.matchStats(now.events, 0.01);
-    if (m.total) $("match").textContent = `Of ${m.total} withdrawals in this window, ${m.one} (${Math.round((100 * m.one) / m.total)}%) equal exactly one earlier deposit of the same token (within 1%, or 0.03 for USDT and USDC), ${m.many} match several, and ${m.none} match none (split, combined, received inside the pool, or deposited before the window). A single match is a lead for an observer, not proof.`;
+    if (m.total) $("match").textContent = `Of ${m.total} withdrawals in this window, ${m.one} (${Math.round((100 * m.one) / m.total)}%) match earlier deposits from exactly one account in the same token (within 1%, or 0.03 for USDT and USDC), ${m.many} match deposits from several accounts, and ${m.none} match none (split, combined, received inside the pool, or deposited before the window). A single matching account is a lead for an observer, not proof.`;
     for (const t of tokens) for (const p of B.popular(now.events, t, 4, now.toTs)) {
       const tr = document.createElement("tr");
       tr.append(el("td", t), el("td", fmt(p.amount)), el("td", String(p.depositors)), el("td", String(p.withdrawers)));

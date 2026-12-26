@@ -36,6 +36,27 @@ test("fee marks count withdrawals just below a whole number", () => {
 test("match stats split withdrawals into none / one / many", () => {
   assert.deepStrictEqual(B.matchStats(ev, 0.01), { total: 3, none: 1, one: 1, many: 1 });
 });
+test("match stats count distinct accounts, not deposit events", () => {
+  // Account 1 deposited 10 twice, account 2 once. The first withdrawal matches two deposit
+  // events but only one account; counting events would call it "many" and overstate the cover.
+  const e = [
+    [100, 0, "USDT", 10, 1], [110, 0, "USDT", 10, 1], [200, 1, "USDT", 10, 9],
+    [300, 0, "USDT", 10, 2], [400, 1, "USDT", 10, 9], [500, 1, "USDT", 55, 9],
+  ];
+  assert.deepStrictEqual(B.matchStats(e, 0.01), { total: 3, none: 1, one: 1, many: 1 });
+});
+test("snapshot match stats are on the account basis, like depositors", () => {
+  // Recomputed from distinct accounts; on the snapshot counted for the review this is
+  // one 10 / many 7 / none 90 of 107, where counting deposit events gave one 8 / many 9.
+  const want = { total: 0, none: 0, one: 0, many: 0 };
+  for (const w of D.events) {
+    if (w[1] !== 1) continue;
+    const n = new Set(B.candidates(D.events, w[2], w[3], w[0], 0.01).map((e) => e[4])).size;
+    want.total++;
+    want[n === 0 ? "none" : n === 1 ? "one" : "many"]++;
+  }
+  assert.deepStrictEqual(B.matchStats(D.events, 0.01), want);
+});
 test("significant digits", () => {
   assert.strictEqual(B.significantDigits(100), 1);
   assert.strictEqual(B.significantDigits(137.42), 5);

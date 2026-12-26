@@ -18,11 +18,14 @@
     return events.filter((e) => e[2] === token && e[1] === 0 && e[0] < ts &&
       e[3] >= amount * (1 - 1e-9) && e[3] <= amount + slack(token, amount, tol));
   }
+  // Withdrawals split by how many distinct accounts made an earlier deposit that could pair with them.
+  // Several deposits from one account give no extra cover, so accounts are counted, not deposit events:
+  // the same basis as the depositors count in review().
   function matchStats(events, tol) {
     const out = { total: 0, none: 0, one: 0, many: 0 };
     for (const w of events) {
       if (w[1] !== 1) continue;
-      const n = candidates(events, w[2], w[3], w[0], tol).length;
+      const n = new Set(candidates(events, w[2], w[3], w[0], tol).map((e) => e[4])).size;
       out.total++;
       out[n === 0 ? "none" : n === 1 ? "one" : "many"]++;
     }
