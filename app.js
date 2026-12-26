@@ -10,6 +10,12 @@
 
   // What is being counted: the snapshot at first, plus newer events once the chain has been read.
   let now = { events: D.events, toTs: D.toTs, toBlock: D.toBlock };
+  // Snapshot only: no node is asked anything. Off by default; ?snapshot=1 in the address turns it on
+  // before anything is read, and the checkbox on the page does the same from then on.
+  const asked = new URLSearchParams(window.location?.search || "");
+  let snapshot = ["snapshot", "snapshotonly", "snapshot-only"].some((k) => asked.has(k) && asked.get(k) !== "0");
+  const snapshotOnly = () => snapshot;
+  $("snapshotonly").checked = snapshot;
 
   const sdk = window.AnomaDemo, Pay = window.PayLink;
   const tokenName = (t) => { const [network, symbol] = t.split(":"); return `${symbol.toUpperCase()} on ${network === "bsc" ? "BNB Chain" : network}`; };
@@ -96,13 +102,15 @@
   let shown; // the plan whose result is on screen
   // "Now" is the end of the data being counted: the page knows nothing newer.
   const render = (plan) => {
-    window.BlendInWidget.show($("result"), now.events, plan, now.toTs, newer || "reading");
-    const note = el("p", newer ? window.LiveRead.status(newer) : "Reading newer events from the chain; this result may change.", "mut");
+    window.BlendInWidget.show($("result"), now.events, plan, now.toTs, snapshotOnly() ? undefined : newer || "reading");
+    const note = el("p", snapshotOnly()
+      ? `Snapshot only (no network): counting the saved snapshot to ${new Date(D.toTs * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC. No node was asked anything.`
+      : newer ? window.LiveRead.status(newer) : "Reading newer events from the chain; this result may change.", "mut");
     note.id = "livenote";
     const sameDay = el("p", window.LiveRead.recent(now, plan.token, plan.withdraw), "mut");
     sameDay.id = "sameday";
     $("result").querySelector("p.counts").after(note, sameDay);
-    if (newer && !newer.ok) {
+    if (!snapshotOnly() && newer && !newer.ok) {
       const retry = el("button", "Retry live read", "alt");
       retry.type = "button";
       retry.addEventListener("click", () => {
@@ -119,6 +127,7 @@
   // Read when the page loads. Pressing Check reads again after a failure or once the last read is ten minutes old.
   let newer, reading;
   const readNewer = () => {
+    if (snapshotOnly()) return Promise.resolve();
     if (newer?.ok && Date.now() - newer.at > 600000) reading = undefined;
     return (reading ||= window.LiveRead.read(D, (url, init) => fetch(url, init)).then((r) => {
     // A failed re-read keeps the last good one, so the line under the result matches the data being counted.
@@ -141,10 +150,11 @@
     // balance with its date, else a placeholder saying the share is unavailable.
     const snapshot = () => {
       const held = B.snapshotHeld(D, token);
-      const note = `saved snapshot to ${new Date(D.toTs * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC; live balance not read`;
+      const note = `saved snapshot to ${new Date(D.toTs * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC; ${snapshotOnly() ? "snapshot only, no network" : "live balance not read"}`;
       line.textContent = window.PoolShare.share(withdraw, held, token, null, note) ||
         "Pool share unavailable: no balance for this token in the snapshot, and the live balance could not be read.";
     };
+    if (snapshotOnly()) return snapshot();
     line.textContent = "Pool share: reading the contracts' balances...";
     readPool().then((held) => {
       const text = window.PoolShare.share(withdraw, held?.[token], token, held?.at);
@@ -164,6 +174,16 @@
     $("result").replaceChildren(el("p", "You changed the form: press Check for a new answer.", "mut"));
   });
   for (const id of ["payee", "payamount", "paytoken"]) $(id).addEventListener(id === "paytoken" ? "change" : "input", () => $("payresult").replaceChildren());
+  $("snapshotonly").addEventListener("change", () => {
+    snapshot = $("snapshotonly").checked;
+    if (snapshot) {
+      // Back to the snapshot alone; nothing further is asked of any node.
+      now = { events: D.events, toTs: D.toTs, toBlock: D.toBlock };
+      newer = reading = pool = undefined;
+      drawCrowd();
+    } else readNewer();
+    if (shown) render(shown);
+  });
 
   const fill = (token, destination, withdraw, deposit, hours) => {
     Object.assign($("token"), { value: token }); $("destination").value = destination;
@@ -179,5 +199,5 @@
   };
   for (const b of $("examples").children) b.addEventListener("click", () => { examples[b.dataset.example](); reveal(); });
   examples.odd();
-  readNewer();
+  if (!snapshotOnly()) readNewer();
 })();
