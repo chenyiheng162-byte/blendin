@@ -38,7 +38,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{border-top:1px so
 <div class="grid">
 <div><label for="token">Token</label><select id="token"></select></div>
 <div><label for="destination">Where will it go? (required)</label><select id="destination"><option value="">Choose</option><option value="same">The address I deposited from</option><option value="linked">An address that has sent or received with it</option><option value="new">A new address with no link to it</option></select></div>
-<div><label for="withdraw">Amount you will withdraw</label><input id="withdraw" inputmode="decimal" placeholder="e.g. 137.42"></div>
+<div><label for="withdraw">Amount that will arrive (after fees)</label><input id="withdraw" inputmode="decimal" placeholder="e.g. 137.42"><p class="mut">What lands at the new address, and what the chain shows. You ask for a little more: USDT and USDC withdrawals have arrived about 0.02 to 0.03 short.</p></div>
 <div><label for="deposit">Your deposit (optional)</label><input id="deposit" inputmode="decimal" placeholder="e.g. 137.42"></div>
 <div><label for="hours">Hours since you deposited (optional)</label><input id="hours" inputmode="decimal" placeholder="e.g. 2"></div>
 </div>

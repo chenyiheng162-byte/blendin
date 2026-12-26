@@ -106,14 +106,19 @@
     const level = destination === "same" ? "exposed" : flags.some((f) => f.level === "high") ? "stands out" : flags.length ? "be careful" : "blends in better";
     return { level, flags, depositors, sameAccounts: same.accounts, sameCount: same.count };
   }
-  // Up to three other ways to take out at most the same amount. Every part passes review() on its own
-  // (without the waiting check, which no amount can fix). Nothing is offered for a linked address.
+  // Up to three other ways out. Amounts are what arrives (after any fee), as in review(): a popular
+  // deposit of 1 also makes 0.98 arriving a covered amount, so both are candidates. Every part passes
+  // review() on its own (without the waiting check, which no amount can fix). Parts add up to at most
+  // the planned amount, except one option that arrives a little more when that is what passes: taking
+  // out 0.9718 is a fingerprint, but 0.98 arriving is covered. Nothing is offered for a linked address.
   function suggest(events, plan, now) {
     if (plan.destination !== "new") return [];
     const max = plan.withdraw * (1 + 1e-9);
-    const good = popular(events, plan.token, Infinity, now)
-      .filter((p) => review(events, { ...plan, withdraw: p.amount, hoursSinceDeposit: undefined }, now).level === "blends in better")
-      .map((p) => p.amount);
+    const fee = ROOM[plan.token] ? FLAT : 0;
+    const good = [...new Set(popular(events, plan.token, Infinity, now)
+      .flatMap((p) => (fee && p.amount > fee ? [p.amount, Number((p.amount - fee).toPrecision(10))] : [p.amount])))]
+      .filter((amount) => review(events, { ...plan, withdraw: amount, hoursSinceDeposit: undefined }, now).level === "blends in better")
+      .sort((a, b) => b - a);
     const fits = good.filter((a) => a <= max);
     const split = [];
     let rest = max;
@@ -124,6 +129,13 @@
       rest -= part;
     }
     const out = [], seen = new Set([String(plan.withdraw)]);
+    // A little more arriving, when the increase is within the fee room the check already allows for.
+    const room = Math.max(ROOM[plan.token] || 0, plan.withdraw * TOL);
+    const up = good.filter((a) => a > max && a - plan.withdraw <= room + 1e-9).at(-1);
+    if (up) {
+      seen.add(String([up]));
+      out.push({ parts: [up], left: 0, extra: Number((up - plan.withdraw).toPrecision(10)) });
+    }
     for (const parts of [split, [Math.max(0, ...fits)], ...fits.map((a) => [a])]) {
       if (out.length === 3 || !parts.length || !parts[0] || seen.has(String(parts))) continue;
       seen.add(String(parts));

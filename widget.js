@@ -98,15 +98,21 @@
     if (options.length) {
       const list = el("ul");
       for (const o of options) {
-        const text = o.parts.map(fmt).join(" + ") + " " + plan.token + (o.parts.length > 1 ? ", one at a time on different days" : "") +
-          (o.left ? ` (leave ${fmt(o.left)} in the shielded pool)` : "");
+        // Amounts are what arrives. An option marked extra arrives a little more than planned.
+        const text = (o.extra ? `Take out a little more, so ${fmt(o.parts[0])} ${plan.token} arrives (${fmt(o.extra)} more than planned)`
+          : o.parts.map(fmt).join(" + ") + " " + plan.token + " arriving" + (o.parts.length > 1 ? ", one at a time on different days" : "") +
+            (o.left ? ` (leave ${fmt(o.left)} in the shielded pool)` : ""));
         list.append(el("li", text));
       }
       // Say how little of the amount has company, instead of presenting a small part as a solution.
+      // Each withdrawal also pays its own fee on top of what arrives, so a split pays it per part.
+      const fee = plan.token === "USDT" || plan.token === "USDC"
+        ? ` Each withdrawal also costs a fee of about 0.02 to 0.03 ${plan.token} from the pool, on top of the amount that arrives: ask for the arriving amount plus the fee, and a split pays that fee once per part.`
+        : "";
       why.append(el("b", thin
         ? `The crowd is thin: only ${fmt(most)} of ${fmt(plan.withdraw)} ${plan.token} can leave in amounts that pass this check`
         : "Amounts that pass the same check"), list,
-        el("p", "Parts sent to one address can still be added up, so use separate new addresses or take less." + (plan.hoursSinceDeposit < 24 ? " Wait at least a day first." : ""), "mut"));
+        el("p", "Parts sent to one address can still be added up, so use separate new addresses or take less." + fee + (plan.hoursSinceDeposit < 24 ? " Wait at least a day first." : ""), "mut"));
     } else if (r.level !== "blends in better" && plan.destination === "new") {
       why.append(el("p", "The data holds no smaller amount that passes the check. Keeping the money in the pool a while longer is the safer choice.", "mut"));
     }
@@ -118,8 +124,11 @@
     const open = el("a", first ? `Copy ${fmt(first)} and open AnomaPay` : "Open AnomaPay", "btn");
     open.href = "https://anomapay.app/enter"; open.target = "_blank"; open.rel = "noopener noreferrer";
     if (first && navigator.clipboard) open.addEventListener("click", () => navigator.clipboard.writeText(String(first)).catch(() => {}));
+    // The copied number is the amount that should arrive, not the amount to ask for.
+    const copied = first ? el("p", `${fmt(first)} ${plan.token} is the amount that should arrive` +
+      (plan.token === "USDT" || plan.token === "USDC" ? `; ask for about 0.02 to 0.03 ${plan.token} more to cover the fee.` : "."), "mut") : null;
     // With a good result the hand-off is in sight; otherwise it follows the reasons and the alternatives.
-    (good ? box : why).append(open);
+    (good ? box : why).append(...(copied ? [copied] : []), open);
     if (focused) box.querySelector(focused).focus({ preventScroll: true });
     return r;
   }

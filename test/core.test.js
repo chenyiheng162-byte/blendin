@@ -89,6 +89,26 @@ test("going back to the depositing address is never good, whatever the amount", 
     assert.deepStrictEqual(B.suggest(pool, plan({ withdraw, destination: "same" }), 1000), []);
   }
 });
+test("a fingerprint amount just below a covered arriving amount gets an upward suggestion", () => {
+  // Six accounts deposited 1 USDT. Arriving 0.9718 is a fingerprint; arriving 0.98 (1 minus the
+  // usual fee) passes, and is only a little more, so it is offered instead of "nothing smaller".
+  const e = Array.from({ length: 6 }, (_, i) => [i + 1, 0, "USDT", 1, i + 1]);
+  assert.strictEqual(B.review(e, plan({ withdraw: 0.9718, deposit: 1 }), 1000).level, "be careful");
+  assert.deepStrictEqual(B.suggest(e, plan({ withdraw: 0.9718, deposit: 1 }), 1000),
+    [{ parts: [0.98], left: 0, extra: 0.0082 }]);
+  // Far below the covered amount, taking out much more is not suggested.
+  assert.deepStrictEqual(B.suggest(e, plan({ withdraw: 0.5 }), 1000), []);
+  // The same on the published snapshot, where 1 USDT has six depositors.
+  const up = B.suggest(D.events, plan({ withdraw: 0.9718, deposit: 1 }), D.toTs);
+  assert.deepStrictEqual(up[0], { parts: [0.98], left: 0, extra: 0.0082 });
+});
+test("suggested parts are arriving amounts, fee-adjusted variants included", () => {
+  const e = Array.from({ length: 6 }, (_, i) => [i + 1, 0, "USDT", 1, i + 1]);
+  const options = B.suggest(e, plan({ withdraw: 1.99 }), 1000);
+  assert.deepStrictEqual(options[0].parts, [1, 0.98]);
+  for (const o of options) for (const withdraw of o.parts)
+    assert.strictEqual(B.review(e, plan({ withdraw }), 1000).level, "blends in better");
+});
 test("reuse counts withdrawals to earlier depositors only", () => {
   const e = [[1, 1, "USDT", 1, 1], [2, 0, "USDT", 1, 1], [3, 1, "USDT", 1, 1], [4, 1, "USDT", 1, 2]];
   assert.deepStrictEqual(B.reuse(e), { withdrawals: 3, back: 1, accounts: 1 });

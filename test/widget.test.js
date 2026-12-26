@@ -118,6 +118,17 @@ test("a good result has no empty list under Why", () => {
   assert.strictEqual(card(accounts(5)).querySelector("details").querySelectorAll("ul").length, 0);
 });
 
+test("suggestions say amounts arrive, each part pays its own fee, and a little more can pass", () => {
+  const box = card(accounts(6, 1), plan({ withdraw: 0.9718, deposit: 1 }));
+  assert.match(box.textContent, /Take out a little more, so 0\.98 USDT arrives \(0\.0082 more than planned\)/);
+  assert.match(box.textContent, /Each withdrawal also costs a fee of about 0\.02 to 0\.03 USDT from the pool, on top of the amount that arrives/);
+  assert.match(box.textContent, /0\.98 USDT is the amount that should arrive; ask for about 0\.02 to 0\.03 USDT more/);
+  assert.doesNotMatch(box.textContent, /no smaller amount/);
+  const split = card(accounts(6, 1), plan({ withdraw: 1.99, hoursSinceDeposit: 1 }));
+  assert.match(split.textContent, /1 \+ 0\.98 USDT arriving, one at a time on different days/);
+  assert.match(split.textContent, /a split pays that fee once per part/);
+});
+
 test("no flag says newer deposits are left out next to a live read", () => {
   for (const extra of [{}, { deposit: 10 }]) {
     const box = card([], plan(extra), { ok: true, checked: true });
