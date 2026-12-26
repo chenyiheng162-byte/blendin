@@ -27,7 +27,7 @@ const now = Math.floor(Date.now() / 1000);
 globalThis.BlendIn = require("../core.js");
 globalThis.PayLink = require("../paylink.js");
 globalThis.BLENDIN_DATA = { events: [[now - 90000, 0, "USDT", 10, 1]], fromTs: now - 200000, toTs: now, fromBlock: 1, toBlock: 2, dropped: {}, forwarders: [] };
-globalThis.AnomaDemo = { isValidPayAddress: () => true, payAddress: () => "sample-address" };
+globalThis.AnomaDemo = { isValidPayAddress: () => true, payAddress: () => "PayAddress" };
 let arrive;
 globalThis.LiveRead = { read: () => new Promise((r) => { arrive = r; }),
   status: (r) => (r.ok ? "Counting newer events." : "Live read failed: counting the snapshot only. You can retry the live read."),
@@ -109,4 +109,17 @@ test("a failed copy of the payment link shows the link to copy by hand", async (
   const box = byId("payresult").all().find((n) => n.tag === "input");
   assert.ok(box && box.readOnly, "a selectable box with the link");
   assert.match(box.value, /^https:\/\/anomapay\.app\/personal\/pay\//);
+});
+
+test("the throwaway sample does not leave its 12.5 in the amount box", () => {
+  byId("payee").value = "";
+  byId("payamount").value = "";
+  byId("paysample").fire("click");
+  assert.strictEqual(byId("payamount").value, "", "the sample amount is not written into the form");
+  assert.strictEqual(byId("payee").value, "");
+  assert.match(byId("payresult").textContent, /payment link for 12\.5 .*sample amount/);
+  set("payee", "PayAddress");
+  byId("paycheck").fire("click");
+  assert.match(byId("payresult").textContent, /Valid Pay Address\. Send to it inside AnomaPay/);
+  assert.doesNotMatch(byId("payresult").textContent, /12\.5|Payment link ready/);
 });

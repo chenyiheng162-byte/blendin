@@ -48,11 +48,14 @@
     if (link.kind === "request") return say("ok", `This link asks you to pay ${link.amount} ${tokenName(link.token)} to ${short(link.payAddress)}. The address passes its checksum. Confirm the amount and the last characters with the person before paying.`, el("p", PRIVATE, "mut"),
       openLink(Pay.build({ payAddress: link.payAddress, token: link.token, amount: link.amount }, sdk.isValidPayAddress)));
     if (!sdk.isValidPayAddress(text)) return say("high", "Not a valid Pay Address. Look for a missing or changed character and ask them to send it again.");
-    if (!amount) return say("ok", "Valid Pay Address. Send to it inside AnomaPay instead of withdrawing.", el("p", PRIVATE + " Add an amount to get a payment link for it.", "mut"));
+    if (!amount && !sample) return say("ok", "Valid Pay Address. Send to it inside AnomaPay instead of withdrawing.", el("p", PRIVATE + " Add an amount to get a payment link for it.", "mut"));
+    // A sample with no amount typed uses 12.5 for the message only: it is never written into the
+    // amount box, where it would silently become the amount of the next real payment link.
+    const effective = amount || "12.5";
     let url;
-    try { url = Pay.build({ payAddress: text, token, amount }, sdk.isValidPayAddress); }
+    try { url = Pay.build({ payAddress: text, token, amount: effective }, sdk.isValidPayAddress); }
     catch { return say("medium", "The address is valid, but the amount is not. Enter a plain positive number such as 12.5."); }
-    if (sample) return say("ok", `Valid Pay Address. With a real one you would now get a payment link for ${amount} ${tokenName(token)}.`);
+    if (sample) return say("ok", `Valid Pay Address. With a real one you would now get a payment link for ${effective} ${tokenName(token)}${amount ? "" : " (the sample amount; nothing was put in the amount box)"}.`);
     const copy = el("button", "Copy the link to share", "alt");
     copy.type = "button";
     let shownLink;
@@ -76,7 +79,6 @@
   $("paycheck").addEventListener("click", () => payee(false));
   $("paysample").addEventListener("click", () => {
     $("payee").value = sdk.payAddress();
-    if (!$("payamount").value.trim()) $("payamount").value = "12.5";
     payee(true);
     $("payresult").append(el("p", "This sample is random and nobody holds its keys, so no link is offered. Paste a real Pay Address and an amount to get one. Never send anything to this one.", "mut"));
     $("payee").value = "";
