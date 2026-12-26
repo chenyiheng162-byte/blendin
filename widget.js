@@ -21,8 +21,9 @@
     fingerprint: "The odd digits of this amount work like a serial number.",
     "too-soon": "Less than a day has passed since your deposit.",
   };
-  const reason = (flags) => {
+  const reason = (flags, heldLive) => {
     const f = flags.find((x) => x.level === "high") || flags[0];
+    if (f?.id === "over-pool" && heldLive) return "This is more than the pool held at the last block counted here.";
     return f ? REASONS[f.id] : "At least 3 accounts deposited a matching amount: a minimum, not a guarantee.";
   };
 
@@ -89,7 +90,7 @@
     for (const f of r.flags) flags.append(el("li", f.text, f.level));
     why.append(summary, ...(r.flags.length ? [flags] : []),
       el("p", `Accounts that deposited a matching amount: ${r.depositors}. Similar withdrawals seen: ${r.sameCount} by ${r.sameAccounts} account(s).`, "mut counts"));
-    const lead = el("p", reason(r.flags), "reason");
+    const lead = el("p", reason(r.flags, plan.heldLive), "reason");
     lead.style.margin = "0";
     box.replaceChildren(el("div", TITLES[r.level][0], "verdict " + TITLES[r.level][1]), lead,
       people(r, plan.token, plan.destination), el("p", source(now, live), "mut source"), why);
@@ -147,10 +148,11 @@
   // Resolves to the final review, or to null if the box has been given another plan in the meantime.
   async function mount(box, plan) {
     const D = window.BLENDIN_DATA, L = window.LiveRead, mine = {};
-    if (plan.held === undefined && D) plan = { ...plan, held: B.snapshotHeld(D, plan.token) };
+    const given = plan.held !== undefined; // a host's own figure is left alone
     latest.set(box, mine);
     const draw = (data, state, note) => {
-      const r = show(box, data.events, plan, data.toTs, state);
+      const counted = given || !D ? plan : { ...plan, ...B.countedHeld(D, data === D ? undefined : data, plan.token) };
+      const r = show(box, data.events, counted, data.toTs, state);
       const lines = [note, L ? L.recent(data, plan.token, plan.withdraw) : ""].filter(Boolean).map((t) => el("p", t, "mut"));
       box.querySelector("p.counts").after(...lines);
       return r;

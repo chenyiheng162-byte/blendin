@@ -47,6 +47,7 @@ test("?snapshot=1 counts the snapshot only and asks no node anything", async () 
   assert.deepStrictEqual([reads, balances], [0, 0]);
   assert.match(byId("result").textContent, /Snapshot only \(no network\)/);
   assert.match(byId("result").textContent, /saved snapshot to .* UTC; snapshot only, no network/);
+  assert.match(byId("result").textContent, /No node was asked anything/);
   byId("go").fire("click");
   await tick();
   assert.deepStrictEqual([reads, balances], [0, 0], "Check does not phone out either");
@@ -65,4 +66,41 @@ test("turning the switch off reads live, and on again returns to the snapshot", 
   byId("go").fire("click");
   await tick();
   assert.strictEqual(reads, 1, "no further live read once snapshot only is back on");
+});
+
+test("a live read still under way when the switch goes on is ignored and sends nothing more", async () => {
+  let sent = 0;
+  globalThis.fetch = async () => { sent++; return {}; };
+  let fetcher;
+  LiveRead.read = (data, f) => { fetcher = f; return new Promise((r) => { arrive = r; }); };
+  byId("snapshotonly").checked = false;
+  byId("snapshotonly").fire("change");
+  byId("snapshotonly").checked = true;
+  byId("snapshotonly").fire("change");
+  await assert.rejects(async () => fetcher("https://node.example", {}), /snapshot only/);
+  assert.strictEqual(sent, 0);
+  const newer = BLENDIN_DATA.events.concat([[now, 0, "USDT", 10, 2]]);
+  arrive({ ok: true, at: Date.now(), events: newer, toTs: now, toBlock: 9, added: 1, checked: true });
+  await tick();
+  assert.match(byId("stats").textContent, /^deposits1withdrawals0/, "the late events are not counted");
+  assert.match(byId("result").textContent, /Snapshot only \(no network\)/);
+  assert.doesNotMatch(byId("result").textContent, /No node was asked anything/, "nodes had been asked before the switch");
+});
+
+test("after a live read the over-pool check uses the balance read with those events, not the snapshot's", async () => {
+  let plan;
+  const show = BlendInWidget.show;
+  BlendInWidget.show = (box, events, p) => { plan = p; show(box, events, p); };
+  byId("destination").value = "new";
+  byId("withdraw").value = "1900";
+  byId("go").fire("click");
+  assert.deepStrictEqual([plan.held, plan.heldLive], [1827, false]);
+  byId("snapshotonly").checked = false;
+  byId("snapshotonly").fire("change");
+  arrive({ ok: true, at: Date.now(), events: BLENDIN_DATA.events, toTs: now, toBlock: 9, added: 0, checked: true, held: { [USDT]: 2500n * 10n ** 18n } });
+  await tick();
+  assert.deepStrictEqual([plan.held, plan.heldLive], [2500, true]);
+  byId("snapshotonly").checked = true;
+  byId("snapshotonly").fire("change");
+  assert.deepStrictEqual([plan.held, plan.heldLive], [1827, false]);
 });

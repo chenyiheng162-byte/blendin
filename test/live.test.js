@@ -74,6 +74,7 @@ test("events must add up to the contracts' balances, or only the snapshot is cou
   const logs = [log(1200, "in", addr(2), 10), log(1300, "out", addr(3), 4), log(1400, "in", SWAP, 5), log(1500, "out", F[0].toLowerCase(), 50)];
   const good = await L.read(data, node(9000, logs, [], undefined, 111n * unit), quick);
   assert.deepStrictEqual([good.ok, good.checked, good.added], [true, true, 2]);
+  assert.deepStrictEqual(good.held, { [USDT]: 111n * unit }, "the balances go with the events they were checked against");
   assert.match(L.status(good), /2 newer than the snapshot; they add up to the contracts' balances\)\.$/);
   // the same chain, but the node leaves one log out without saying so
   const short = await L.read(data, node(9000, logs.slice(1), [], undefined, 111n * unit), quick);

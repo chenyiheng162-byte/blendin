@@ -164,3 +164,10 @@ test("no Open AnomaPay hand-off beside a same or linked address warning", () => 
   }
   assert.ok(card(accounts(2)).querySelector("a.btn"), "a new address still gets the hand-off");
 });
+
+test("an over-pool warning says which balance it used", () => {
+  const box = card(accounts(6, 1), plan({ withdraw: 1000000, held: 2500, heldLive: true }));
+  assert.match(outside(box), /more than the pool held at the last block counted here/);
+  assert.match(box.textContent, /2,500 USDT .* held at the last block counted here/);
+  assert.doesNotMatch(box.textContent, /in the snapshot counted here/);
+});

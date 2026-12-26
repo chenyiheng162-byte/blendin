@@ -81,11 +81,18 @@
         return Number(BigInt(data.held[address])) / 10 ** decimals;
     return undefined;
   }
+  // What the contracts held of `token` at the end of the data being counted: the balances a live read
+  // checked its events against, else the snapshot's. A withdrawal is judged against the same data as the rest.
+  function countedHeld(data, live, token) {
+    const read = live?.ok && live.held;
+    return { held: snapshotHeld(read ? { held: live.held, tokens: data.tokens } : data, token), heldLive: !!read };
+  }
   // Review a planned withdrawal. `deposit` and `hoursSinceDeposit` are optional (the caller's own earlier deposit).
   // `destination` is required: "same" (the address that deposited), "linked" (has a public transfer with it) or "new".
-  // `held` is optional: what the forwarder contracts held of the token in the snapshot counted here.
+  // `held` is optional: what the forwarder contracts held of the token at the end of the data counted here
+  // (`heldLive`: read from the chain by this page, not from the snapshot).
   function review(events, plan, now) {
-    const { token, withdraw, deposit, hoursSinceDeposit, destination, held } = plan;
+    const { token, withdraw, deposit, hoursSinceDeposit, destination, held, heldLive } = plan;
     if (!(withdraw > 0) || !Number.isFinite(withdraw)) throw new RangeError("withdraw must be a positive number");
     if (!DESTINATIONS.includes(destination)) throw new RangeError("destination must be same, linked or new");
     const same = crowd(events, token, 1, withdraw, TOL);
@@ -97,7 +104,7 @@
     const flag = (id, level, text) => flags.push({ id, level, text });
     if (destination === "same") flag("same-address", "high", "You are withdrawing to the address you deposited from. Both addresses are public, so an observer can connect the two without comparing amounts. Changing the amount does not help: use an address with no public link to it.");
     if (destination === "linked") flag("linked-address", "high", "The receiving address has a public transfer with your deposit address. An observer can follow it. Changing the amount does not help: use an address with no public link to it.");
-    if (held > 0 && withdraw > held) flag("over-pool", "high", `This is more than the ${held.toLocaleString("en-US", { maximumFractionDigits: 2 })} ${token} AnomaPay's forwarder contracts held in the snapshot counted here, so that much cannot arrive in one withdrawal from the pool as counted. Check the amount and the token; the pool may have grown since the snapshot.`);
+    if (held > 0 && withdraw > held) flag("over-pool", "high", `This is more than the ${held.toLocaleString("en-US", { maximumFractionDigits: 2 })} ${token} AnomaPay's forwarder contracts held ${heldLive ? "at the last block counted here" : "in the snapshot counted here"}, so that much cannot arrive in one withdrawal from the pool as counted. Check the amount and the token; the pool may have grown since.`);
     if (depositors === 1) flag("lone-match", "high", "Only one account deposited this amount of this token (or slightly more, to allow for a fee) in the data. An observer would look there first.");
     else if (exact === 1 && depositors < ENOUGH) flag("lone-match", "high", "Only one account deposited this amount of this token in the data; the other matches are slightly larger. An observer would look there first.");
     else if (depositors === 0) flag("no-match", "medium", roundTrip
@@ -163,7 +170,7 @@
     if (s.includes(",")) return /^[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(s) ? Number(s.replace(/,/g, "")) : NaN;
     return /^(\d+(\.\d*)?|\.\d+)$/.test(s) ? Number(s) : NaN;
   }
-  const api = { parseAmount, DAY, crowd, candidates, matchStats, feeMarks, slack, significantDigits, popular, reuse, review, suggest, snapshotHeld };
+  const api = { parseAmount, DAY, crowd, candidates, matchStats, feeMarks, slack, significantDigits, popular, reuse, review, suggest, snapshotHeld, countedHeld };
   if (typeof module !== "undefined") module.exports = api;
   else root.BlendIn = api;
 })(this);
