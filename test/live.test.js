@@ -103,8 +103,8 @@ test("a range nobody answers gives the snapshot alone, never a partial list, and
   assert.strictEqual(r.ok, false);
   assert.strictEqual(r.events, data.events);
   assert.strictEqual(r.toTs, 1500);
-  assert.match(L.status(r), /^Live read failed \(no node answered\): counting the snapshot only, which ends 1970-01-01 00:25 UTC and is \d+ days old\. Treat a good result with extra care\.$/);
-  assert.match(L.status({ ...r, toTs: Date.now() / 1000 - 3600 }), /which ends [-0-9: ]+ UTC\.$/);
+  assert.match(L.status(r), /^Live read failed \(no node answered\): counting the snapshot only, which ends 1970-01-01 00:25 UTC and is \d+ days old\. Treat a good result with extra care\. You can retry the live read; if it keeps failing, check your connection and try again later\.$/);
+  assert.match(L.status({ ...r, toTs: Date.now() / 1000 - 3600 }), /which ends [-0-9: ]+ UTC\. You can retry the live read/);
 });
 
 test("too far behind, offline, a stuck node or an old snapshot format also fall back", async () => {

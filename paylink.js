@@ -34,7 +34,10 @@
     return `${ORIGIN}/personal/pay/${encode58([...decode58(payAddress), ...new TextEncoder().encode(`${token}|${amount}`)])}`;
   }
 
-  // What a pasted link is: { kind: "request", payAddress, token, amount, url }, or kind "claim", "foreign", "broken" or "none".
+  // What a pasted link is: { kind: "request", payAddress, token, amount }, or kind "claim", "foreign", "broken" or "none".
+  // A foreign link says why: reason "protocol" (http, not https), "credentials" (a user name or password
+  // in the link) or "host" (somewhere else). Callers rebuild a request link with build() from the parsed
+  // fields instead of opening the pasted text, so any query or fragment pasted with it is dropped.
   function read(text, isValid) {
     // A link is often copied without "https://". Read it the same way, so a claim link is still called out.
     let url;
@@ -42,7 +45,9 @@
     if (!/^https?:$/.test(url.protocol)) return { kind: "none" };
     // A claim link on AnomaPay's own domain is called out however it is written: clearing it can only help.
     if (/^(www\.)?anomapay\.app$/.test(url.hostname) && /^\/([a-z]+\/)?(claim|red-envelope)\/./.test(url.pathname)) return { kind: "claim" };
-    if (url.origin !== ORIGIN || url.username || url.password) return { kind: "foreign", host: url.host };
+    if (url.protocol !== "https:") return { kind: "foreign", host: url.host, reason: "protocol" };
+    if (url.username || url.password) return { kind: "foreign", host: url.host, reason: "credentials" };
+    if (url.origin !== ORIGIN) return { kind: "foreign", host: url.host, reason: "host" };
     const data = /^\/(?:[a-z]+\/)?pay\/([^/]+)\/?$/.exec(url.pathname);
     try {
       const bytes = decode58(data[1]), payAddress = encode58(bytes.slice(0, ADDRESS_BYTES));

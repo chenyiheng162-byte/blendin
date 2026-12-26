@@ -9,7 +9,7 @@ console.log(`events ${D.events.length}: ${deposits} deposits, ${D.events.length 
 console.log("left out", D.dropped);
 console.log("USDT and USDC withdrawals just below a whole number (0.02 / 0.01), last at 0.02", B.feeMarks(D.events));
 console.log("address reuse", B.reuse(D.events));
-console.log("earlier matching deposits per withdrawal (events)", B.matchStats(D.events, 0.01));
+console.log("earlier matching deposit accounts per withdrawal", B.matchStats(D.events, 0.01));
 const levels = {};
 for (let i = 1; i <= 10000; i++) {
   const l = B.review(D.events, { token: "USDT", destination: "new", withdraw: i / 10 }, D.toTs).level;

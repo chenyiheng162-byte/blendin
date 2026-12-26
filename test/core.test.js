@@ -36,6 +36,27 @@ test("fee marks count withdrawals just below a whole number", () => {
 test("match stats split withdrawals into none / one / many", () => {
   assert.deepStrictEqual(B.matchStats(ev, 0.01), { total: 3, none: 1, one: 1, many: 1 });
 });
+test("match stats count distinct accounts, not deposit events", () => {
+  // Account 1 deposited 10 twice, account 2 once. The first withdrawal matches two deposit
+  // events but only one account; counting events would call it "many" and overstate the cover.
+  const e = [
+    [100, 0, "USDT", 10, 1], [110, 0, "USDT", 10, 1], [200, 1, "USDT", 10, 9],
+    [300, 0, "USDT", 10, 2], [400, 1, "USDT", 10, 9], [500, 1, "USDT", 55, 9],
+  ];
+  assert.deepStrictEqual(B.matchStats(e, 0.01), { total: 3, none: 1, one: 1, many: 1 });
+});
+test("snapshot match stats are on the account basis, like depositors", () => {
+  // Recomputed from distinct accounts; on the snapshot counted for the review this is
+  // one 10 / many 7 / none 90 of 107, where counting deposit events gave one 8 / many 9.
+  const want = { total: 0, none: 0, one: 0, many: 0 };
+  for (const w of D.events) {
+    if (w[1] !== 1) continue;
+    const n = new Set(B.candidates(D.events, w[2], w[3], w[0], 0.01).map((e) => e[4])).size;
+    want.total++;
+    want[n === 0 ? "none" : n === 1 ? "one" : "many"]++;
+  }
+  assert.deepStrictEqual(B.matchStats(D.events, 0.01), want);
+});
 test("significant digits", () => {
   assert.strictEqual(B.significantDigits(100), 1);
   assert.strictEqual(B.significantDigits(137.42), 5);
@@ -67,6 +88,26 @@ test("going back to the depositing address is never good, whatever the amount", 
     assert.strictEqual(B.review(pool, plan({ withdraw, destination: "linked" }), 1000).level, "stands out");
     assert.deepStrictEqual(B.suggest(pool, plan({ withdraw, destination: "same" }), 1000), []);
   }
+});
+test("a fingerprint amount just below a covered arriving amount gets an upward suggestion", () => {
+  // Six accounts deposited 1 USDT. Arriving 0.9718 is a fingerprint; arriving 0.98 (1 minus the
+  // usual fee) passes, and is only a little more, so it is offered instead of "nothing smaller".
+  const e = Array.from({ length: 6 }, (_, i) => [i + 1, 0, "USDT", 1, i + 1]);
+  assert.strictEqual(B.review(e, plan({ withdraw: 0.9718, deposit: 1 }), 1000).level, "be careful");
+  assert.deepStrictEqual(B.suggest(e, plan({ withdraw: 0.9718, deposit: 1 }), 1000),
+    [{ parts: [0.98], left: 0, extra: 0.0082 }]);
+  // Far below the covered amount, taking out much more is not suggested.
+  assert.deepStrictEqual(B.suggest(e, plan({ withdraw: 0.5 }), 1000), []);
+  // The same on the published snapshot, where 1 USDT has six depositors.
+  const up = B.suggest(D.events, plan({ withdraw: 0.9718, deposit: 1 }), D.toTs);
+  assert.deepStrictEqual(up[0], { parts: [0.98], left: 0, extra: 0.0082 });
+});
+test("suggested parts are arriving amounts, fee-adjusted variants included", () => {
+  const e = Array.from({ length: 6 }, (_, i) => [i + 1, 0, "USDT", 1, i + 1]);
+  const options = B.suggest(e, plan({ withdraw: 1.99 }), 1000);
+  assert.deepStrictEqual(options[0].parts, [1, 0.98]);
+  for (const o of options) for (const withdraw of o.parts)
+    assert.strictEqual(B.review(e, plan({ withdraw }), 1000).level, "blends in better");
 });
 test("reuse counts withdrawals to earlier depositors only", () => {
   const e = [[1, 1, "USDT", 1, 1], [2, 0, "USDT", 1, 1], [3, 1, "USDT", 1, 1], [4, 1, "USDT", 1, 2]];
@@ -111,6 +152,20 @@ test("the 137.42 round trip stays red and never says the amount points to nobody
   assert.strictEqual(B.review(D.events, plan({ withdraw: 137.42, deposit: 137.42 }), D.toTs).level, "stands out");
 });
 
+test("an amount above what the pool held in the snapshot stands out", () => {
+  const held = B.snapshotHeld(D, "USDT");
+  assert.ok(held > 1000 && held < 100000, `snapshot USDT held ${held}`);
+  const r = B.review(D.events, plan({ withdraw: 1000000, held }), D.toTs);
+  assert.strictEqual(r.level, "stands out");
+  assert.strictEqual(r.flags.find((f) => f.level === "high").id, "over-pool");
+  assert.match(r.flags[0].text, /more than the [\d,]+(\.\d+)? USDT .* held in the snapshot/);
+  // Without a held figure, or below it, no such flag.
+  assert.ok(!B.review(D.events, plan({ withdraw: 1000000 }), D.toTs).flags.some((f) => f.id === "over-pool"));
+  assert.ok(!B.review(D.events, plan({ withdraw: 1, held }), D.toTs).flags.some((f) => f.id === "over-pool"));
+  assert.strictEqual(B.snapshotHeld(D, "NOPE"), undefined);
+  assert.strictEqual(B.snapshotHeld({}, "USDT"), undefined);
+});
+
 test("typed amounts: a comma is thousands or it is refused, never guessed", () => {
   const { parseAmount } = require("../core.js");
   assert.strictEqual(parseAmount(""), undefined);
@@ -124,4 +179,7 @@ test("typed amounts: a comma is thousands or it is refused, never guessed", () =
   assert.ok(Number.isNaN(parseAmount("0,500")));
   assert.ok(Number.isNaN(parseAmount("1,50,0")));
   assert.ok(Number.isNaN(parseAmount("abc")));
+  for (const bad of ["1e3", "0x10", "+12", "-5", "Infinity", "1.2.3"]) assert.ok(Number.isNaN(parseAmount(bad)), bad);
+  assert.strictEqual(parseAmount(".5"), 0.5);
+  assert.strictEqual(parseAmount("12."), 12);
 });

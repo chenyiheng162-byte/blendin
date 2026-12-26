@@ -30,11 +30,12 @@
   }
 
   // The sentence for the result card, or "" when there is nothing to say. Computed here, in the browser.
-  // `at` is when the balances were read: a page left open keeps showing how old they are.
-  function share(amount, held, token, at) {
+  // `at` is when the balances were read: a page left open keeps showing how old they are. `note` says
+  // where the balance came from when it is not a live read, for example the saved snapshot with its date.
+  function share(amount, held, token, at, note) {
     if (!(amount > 0) || !(held > 0)) return "";
     const total = `${held.toLocaleString("en-US", { maximumFractionDigits: held < 100 ? 2 : 0 })} ${token}`;
-    const where = `held by AnomaPay's forwarder contracts on BNB Chain (read live, ${at.toISOString().slice(0, 16).replace("T", " ")} UTC)`;
+    const where = `held by AnomaPay's forwarder contracts on BNB Chain (${note || `read live, ${at.toISOString().slice(0, 16).replace("T", " ")} UTC`})`;
     if (amount > held) return `This is more than the ${total} ${where}.`;
     const pct = (100 * amount) / held;
     const shown = pct < 0.1 ? "less than 0.1%" : `about ${pct.toFixed(pct < 10 ? 1 : 0)}%`;

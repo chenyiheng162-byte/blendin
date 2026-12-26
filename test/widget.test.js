@@ -11,7 +11,8 @@ class Node {
   append(...nodes) { this.adopt(nodes, this.children.length); }
   replaceChildren(...nodes) { this.children = []; this.append(...nodes); }
   after(...nodes) { this.parent.adopt(nodes, this.parent.children.indexOf(this) + 1); }
-  addEventListener() {}
+  addEventListener(type, fn) { (this.listeners ||= {})[type] = fn; }
+  fire(type) { this.listeners?.[type]?.(); }
   focus() { document.activeElement = this; }
   all() { return this.children.flatMap((c) => [c, ...c.all()]); }
   querySelectorAll(selector) {
@@ -118,10 +119,48 @@ test("a good result has no empty list under Why", () => {
   assert.strictEqual(card(accounts(5)).querySelector("details").querySelectorAll("ul").length, 0);
 });
 
+test("suggestions say amounts arrive, each part pays its own fee, and a little more can pass", () => {
+  const box = card(accounts(6, 1), plan({ withdraw: 0.9718, deposit: 1 }));
+  assert.match(box.textContent, /Take out a little more, so 0\.98 USDT arrives \(0\.0082 more than planned\)/);
+  assert.match(box.textContent, /Each withdrawal also costs a fee of about 0\.02 to 0\.03 USDT from the pool, on top of the amount that arrives/);
+  assert.match(box.textContent, /0\.98 USDT is the amount that should arrive; ask for about 0\.02 to 0\.03 USDT more/);
+  assert.doesNotMatch(box.textContent, /no smaller amount/);
+  const split = card(accounts(6, 1), plan({ withdraw: 1.99, hoursSinceDeposit: 1 }));
+  assert.match(split.textContent, /1 \+ 0\.98 USDT arriving, one at a time on different days/);
+  assert.match(split.textContent, /a split pays that fee once per part/);
+});
+
+test("an amount above the snapshot pool balance stands out with that reason in sight", () => {
+  const box = card(accounts(6, 1), plan({ withdraw: 1000000, held: 1826.63 }));
+  assert.match(outside(box), /This would stand out/);
+  assert.match(outside(box), /more than the pool held in the snapshot/);
+  assert.match(box.textContent, /more than the 1,826\.63 USDT .* held in the snapshot/);
+});
+
 test("no flag says newer deposits are left out next to a live read", () => {
   for (const extra of [{}, { deposit: 10 }]) {
     const box = card([], plan(extra), { ok: true, checked: true });
     assert.doesNotMatch(box.textContent, /not counted|data counted here yet/);
     assert.match(box.textContent, /after the data ends/);
   }
+});
+
+test("a failed copy of the amount is said out loud, not swallowed", async () => {
+  Object.defineProperty(globalThis, "navigator", { configurable: true,
+    value: { clipboard: { writeText: async () => { throw new Error("denied"); } } } });
+  const box = card(accounts(5));
+  box.querySelector("a.btn").fire("click");
+  await new Promise((r) => setImmediate(r));
+  assert.match(box.textContent, /Copy failed: type 10 yourself in AnomaPay\./);
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: {} });
+  assert.match(card(accounts(5)).textContent, /Copying is not available here: type 10 yourself\./);
+});
+
+test("no Open AnomaPay hand-off beside a same or linked address warning", () => {
+  for (const destination of ["same", "linked"]) {
+    const box = card(accounts(8), plan({ destination }));
+    assert.strictEqual(box.querySelector("a"), null, destination);
+    assert.doesNotMatch(box.textContent, /Open AnomaPay/);
+  }
+  assert.ok(card(accounts(2)).querySelector("a.btn"), "a new address still gets the hand-off");
 });

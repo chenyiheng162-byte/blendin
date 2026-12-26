@@ -6,10 +6,22 @@
   const fmt = (x) => x.toLocaleString("en-US", { maximumFractionDigits: 6 });
   const tokens = [...new Set(D.events.map((e) => e[2]))]
     .sort((a, b) => D.events.filter((e) => e[2] === b).length - D.events.filter((e) => e[2] === a).length);
-  for (const t of tokens) $("token").append(el("option", t));
+  // The event count is on the label: a token with one event in the data cannot offer much company.
+  for (const t of tokens) {
+    const n = D.events.filter((e) => e[2] === t).length;
+    const option = el("option", `${t} (${n} event${n === 1 ? "" : "s"})`);
+    option.value = t;
+    $("token").append(option);
+  }
 
   // What is being counted: the snapshot at first, plus newer events once the chain has been read.
   let now = { events: D.events, toTs: D.toTs, toBlock: D.toBlock };
+  // Snapshot only: no node is asked anything. Off by default; ?snapshot=1 in the address turns it on
+  // before anything is read, and the checkbox on the page does the same from then on.
+  const asked = new URLSearchParams(window.location?.search || "");
+  let snapshot = ["snapshot", "snapshotonly", "snapshot-only"].some((k) => asked.has(k) && asked.get(k) !== "0");
+  const snapshotOnly = () => snapshot;
+  $("snapshotonly").checked = snapshot;
 
   const sdk = window.AnomaDemo, Pay = window.PayLink;
   const tokenName = (t) => { const [network, symbol] = t.split(":"); return `${symbol.toUpperCase()} on ${network === "bsc" ? "BNB Chain" : network}`; };
@@ -33,25 +45,46 @@
     if (link.kind === "foreign") {
       // http:// or name@ in front of the right host must not read "goes to anomapay.app, not anomapay.app".
       const odd = link.host === "anomapay.app" ? "This link is not written as https://anomapay.app/…" : `This link goes to ${link.host}, not anomapay.app.`;
+      if (link.reason === "protocol") return say("high", "This link uses http, not https, so it is not opened here. Ask the person who sent it for the https link from AnomaPay, and do not pay through this one.");
       return say("high", `${odd} Do not pay through it until you have asked the person who sent it.`);
     }
     if (link.kind === "broken") return say("high", "This anomapay.app link is not a complete payment request. Part of it may be missing: ask them to send it again.");
-    if (link.kind === "request") return say("ok", `This link asks you to pay ${link.amount} ${tokenName(link.token)} to ${short(link.payAddress)}. The address passes its checksum. Confirm the amount and the last characters with the person before paying.`, el("p", PRIVATE, "mut"), openLink(link.url));
+    // Open a link rebuilt from the parsed request, not the pasted text: anything pasted after it
+    // (a query, a fragment) is not handed to AnomaPay.
+    if (link.kind === "request") return say("ok", `This link asks you to pay ${link.amount} ${tokenName(link.token)} to ${short(link.payAddress)}. The address passes its checksum. Confirm the amount and the last characters with the person before paying.`, el("p", PRIVATE, "mut"),
+      openLink(Pay.build({ payAddress: link.payAddress, token: link.token, amount: link.amount }, sdk.isValidPayAddress)));
     if (!sdk.isValidPayAddress(text)) return say("high", "Not a valid Pay Address. Look for a missing or changed character and ask them to send it again.");
-    if (!amount) return say("ok", "Valid Pay Address. Send to it inside AnomaPay instead of withdrawing.", el("p", PRIVATE + " Add an amount to get a payment link for it.", "mut"));
+    if (!amount && !sample) return say("ok", "Valid Pay Address. Send to it inside AnomaPay instead of withdrawing.", el("p", PRIVATE + " Add an amount to get a payment link for it.", "mut"));
+    // A sample with no amount typed uses 12.5 for the message only: it is never written into the
+    // amount box, where it would silently become the amount of the next real payment link.
+    const effective = amount || "12.5";
     let url;
-    try { url = Pay.build({ payAddress: text, token, amount }, sdk.isValidPayAddress); }
+    try { url = Pay.build({ payAddress: text, token, amount: effective }, sdk.isValidPayAddress); }
     catch { return say("medium", "The address is valid, but the amount is not. Enter a plain positive number such as 12.5."); }
-    if (sample) return say("ok", `Valid Pay Address. With a real one you would now get a payment link for ${amount} ${tokenName(token)}.`);
+    if (sample) return say("ok", `Valid Pay Address. With a real one you would now get a payment link for ${effective} ${tokenName(token)}${amount ? "" : " (the sample amount; nothing was put in the amount box)"}.`);
     const copy = el("button", "Copy the link to share", "alt");
     copy.type = "button";
-    copy.addEventListener("click", () => navigator.clipboard.writeText(url).then(() => { copy.textContent = "Copied"; }, () => { copy.textContent = "Copy failed: use the button above"; }));
+    let shownLink;
+    copy.addEventListener("click", () => {
+      const failed = () => {
+        copy.textContent = "Copy failed: copy the link from the box below";
+        if (!shownLink) {
+          shownLink = el("input", "", "alt");
+          shownLink.readOnly = true;
+          shownLink.value = url;
+          shownLink.title = "Payment link: select and copy it yourself";
+          copy.after(shownLink);
+        }
+        shownLink.select?.();
+      };
+      if (navigator.clipboard) navigator.clipboard.writeText(url).then(() => { copy.textContent = "Copied"; }, failed);
+      else failed();
+    });
     say("ok", `Valid Pay Address. Payment link ready: ${amount} ${tokenName(token)} to ${short(text)}.`, el("p", PRIVATE, "mut"), openLink(url), el("p", ""), copy);
   };
   $("paycheck").addEventListener("click", () => payee(false));
   $("paysample").addEventListener("click", () => {
     $("payee").value = sdk.payAddress();
-    if (!$("payamount").value.trim()) $("payamount").value = "12.5";
     payee(true);
     $("payresult").append(el("p", "This sample is random and nobody holds its keys, so no link is offered. Paste a real Pay Address and an amount to get one. Never send anything to this one.", "mut"));
     $("payee").value = "";
@@ -69,7 +102,7 @@
       const box = el("div", label, "mut"); box.prepend(el("b", String(n))); $("stats").append(box);
     }
     const m = B.matchStats(now.events, 0.01);
-    if (m.total) $("match").textContent = `Of ${m.total} withdrawals in this window, ${m.one} (${Math.round((100 * m.one) / m.total)}%) equal exactly one earlier deposit of the same token (within 1%, or 0.03 for USDT and USDC), ${m.many} match several, and ${m.none} match none (split, combined, received inside the pool, or deposited before the window). A single match is a lead for an observer, not proof.`;
+    if (m.total) $("match").textContent = `Of ${m.total} withdrawals in this window, ${m.one} (${Math.round((100 * m.one) / m.total)}%) match earlier deposits from exactly one account in the same token (within 1%, or 0.03 for USDT and USDC), ${m.many} match deposits from several accounts, and ${m.none} match none (split, combined, received inside the pool, or deposited before the window). A single matching account is a lead for an observer, not proof.`;
     for (const t of tokens) for (const p of B.popular(now.events, t, 4, now.toTs)) {
       const tr = document.createElement("tr");
       tr.append(el("td", t), el("td", fmt(p.amount)), el("td", String(p.depositors)), el("td", String(p.withdrawers)));
@@ -84,28 +117,48 @@
   drawCrowd();
 
   const num = (id) => window.BlendIn.parseAmount($(id).value);
-  const check = () => {
+  let shownExample = false;
+  const check = (example = false) => {
     const plan = { token: $("token").value, destination: $("destination").value, withdraw: num("withdraw"), deposit: num("deposit"), hoursSinceDeposit: num("hours") };
+    plan.held = B.snapshotHeld(D, plan.token);
     const bad = !(plan.withdraw > 0) || !Number.isFinite(plan.withdraw) ||
       [plan.deposit, plan.hoursSinceDeposit].some((v) => v !== undefined && !(Number.isFinite(v) && v >= 0));
-    if (bad || !plan.destination) { shown = undefined; $("result").replaceChildren(el("p", bad ? (["withdraw", "deposit", "hours"].some((id) => Number.isNaN(num(id)) && $(id).value.includes(",")) ? "Write decimals with a dot, for example 1.5. A comma is read as thousands, as in 1,500." : "Enter positive numbers."): "Choose where the withdrawal will go.", "medium")); return; }
+    if (bad || !plan.destination) { shown = undefined; shownExample = false; $("result").replaceChildren(el("p", bad ? (["withdraw", "deposit", "hours"].some((id) => Number.isNaN(num(id)) && $(id).value.includes(",")) ? "Write decimals with a dot, for example 1.5. A comma is read as thousands, as in 1,500." : "Enter positive numbers."): "Choose where the withdrawal will go.", "medium")); return; }
     shown = plan;
+    shownExample = example;
     render(plan);
   };
   let shown; // the plan whose result is on screen
   // "Now" is the end of the data being counted: the page knows nothing newer.
   const render = (plan) => {
-    window.BlendInWidget.show($("result"), now.events, plan, now.toTs, newer || "reading");
-    const note = el("p", newer ? window.LiveRead.status(newer) : "Reading newer events from the chain; this result may change.", "mut");
+    window.BlendInWidget.show($("result"), now.events, plan, now.toTs, snapshotOnly() ? undefined : newer || "reading");
+    // The page runs an example on load: say so on the result, so it is not read as the visitor's numbers.
+    if (shownExample) $("result").prepend(el("p", "Example result: these are sample numbers, not yours. Change the form and press Check withdrawal for your own.", "mut"));
+    const note = el("p", snapshotOnly()
+      ? `Snapshot only (no network): counting the saved snapshot to ${new Date(D.toTs * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC. No node was asked anything.`
+      : newer ? window.LiveRead.status(newer) : "Reading newer events from the chain; this result may change.", "mut");
     note.id = "livenote";
     const sameDay = el("p", window.LiveRead.recent(now, plan.token, plan.withdraw), "mut");
     sameDay.id = "sameday";
     $("result").querySelector("p.counts").after(note, sameDay);
+    if (!snapshotOnly() && newer && !newer.ok) {
+      const retry = el("button", "Retry live read", "alt");
+      retry.type = "button";
+      retry.addEventListener("click", () => {
+        retry.disabled = true;
+        note.textContent = "Retrying the live read...";
+        reading = undefined;
+        pool = undefined;
+        readNewer();
+      });
+      note.after(retry);
+    }
     showShare(plan);
   };
   // Read when the page loads. Pressing Check reads again after a failure or once the last read is ten minutes old.
   let newer, reading;
   const readNewer = () => {
+    if (snapshotOnly()) return Promise.resolve();
     if (newer?.ok && Date.now() - newer.at > 600000) reading = undefined;
     return (reading ||= window.LiveRead.read(D, (url, init) => fetch(url, init)).then((r) => {
     // A failed re-read keeps the last good one, so the line under the result matches the data being counted.
@@ -123,12 +176,22 @@
   const showShare = ({ token, withdraw }) => {
     const line = el("p", "", "mut");
     line.id = "poolshare";
-    line.hidden = true;
     $("sameday").after(line);
+    // The line never just disappears: live balance if it can be read, else the snapshot's held
+    // balance with its date, else a placeholder saying the share is unavailable.
+    const snapshot = () => {
+      const held = B.snapshotHeld(D, token);
+      const note = `saved snapshot to ${new Date(D.toTs * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC; ${snapshotOnly() ? "snapshot only, no network" : "live balance not read"}`;
+      line.textContent = window.PoolShare.share(withdraw, held, token, null, note) ||
+        "Pool share unavailable: no balance for this token in the snapshot, and the live balance could not be read.";
+    };
+    if (snapshotOnly()) return snapshot();
+    line.textContent = "Pool share: reading the contracts' balances...";
     readPool().then((held) => {
       const text = window.PoolShare.share(withdraw, held?.[token], token, held?.at);
-      if (text) { line.textContent = text; line.hidden = false; }
-    });
+      if (text) line.textContent = text;
+      else snapshot();
+    }, snapshot);
   };
   // On a phone the answer lands below the form: bring it on screen after a press, or nothing seems to happen.
   const reveal = () => $("result").scrollIntoView({
@@ -139,14 +202,25 @@
   for (const id of ["token", "destination", "withdraw", "deposit", "hours"]) $(id).addEventListener("input", () => {
     if (!shown) return;
     shown = undefined;
-    $("result").replaceChildren(el("p", "You changed the form: press Check for a new answer.", "mut"));
+    shownExample = false;
+    $("result").replaceChildren(el("p", "You changed the form: press Check withdrawal for a new answer.", "mut"));
   });
   for (const id of ["payee", "payamount", "paytoken"]) $(id).addEventListener(id === "paytoken" ? "change" : "input", () => $("payresult").replaceChildren());
+  $("snapshotonly").addEventListener("change", () => {
+    snapshot = $("snapshotonly").checked;
+    if (snapshot) {
+      // Back to the snapshot alone; nothing further is asked of any node.
+      now = { events: D.events, toTs: D.toTs, toBlock: D.toBlock };
+      newer = reading = pool = undefined;
+      drawCrowd();
+    } else readNewer();
+    if (shown) render(shown);
+  });
 
   const fill = (token, destination, withdraw, deposit, hours) => {
     Object.assign($("token"), { value: token }); $("destination").value = destination;
     $("withdraw").value = withdraw; $("deposit").value = deposit; $("hours").value = hours;
-    check();
+    check(true);
   };
   // The "better" example uses whatever amount currently has the most depositors.
   const best = () => B.popular(now.events, tokens[0], 1, now.toTs)[0];
@@ -157,5 +231,5 @@
   };
   for (const b of $("examples").children) b.addEventListener("click", () => { examples[b.dataset.example](); reveal(); });
   examples.odd();
-  readNewer();
+  if (!snapshotOnly()) readNewer();
 })();

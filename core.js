@@ -18,11 +18,14 @@
     return events.filter((e) => e[2] === token && e[1] === 0 && e[0] < ts &&
       e[3] >= amount * (1 - 1e-9) && e[3] <= amount + slack(token, amount, tol));
   }
+  // Withdrawals split by how many distinct accounts made an earlier deposit that could pair with them.
+  // Several deposits from one account give no extra cover, so accounts are counted, not deposit events:
+  // the same basis as the depositors count in review().
   function matchStats(events, tol) {
     const out = { total: 0, none: 0, one: 0, many: 0 };
     for (const w of events) {
       if (w[1] !== 1) continue;
-      const n = candidates(events, w[2], w[3], w[0], tol).length;
+      const n = new Set(candidates(events, w[2], w[3], w[0], tol).map((e) => e[4])).size;
       out.total++;
       out[n === 0 ? "none" : n === 1 ? "one" : "many"]++;
     }
@@ -70,10 +73,19 @@
     }
     return { withdrawals, back, accounts: accounts.size };
   }
+  // What the forwarder contracts held of `token` in a snapshot (data.js shape), or undefined.
+  function snapshotHeld(data, token) {
+    if (!data?.held || !data?.tokens) return undefined;
+    for (const [address, [symbol, decimals]] of Object.entries(data.tokens))
+      if (symbol === token && data.held[address] !== undefined)
+        return Number(BigInt(data.held[address])) / 10 ** decimals;
+    return undefined;
+  }
   // Review a planned withdrawal. `deposit` and `hoursSinceDeposit` are optional (the caller's own earlier deposit).
   // `destination` is required: "same" (the address that deposited), "linked" (has a public transfer with it) or "new".
+  // `held` is optional: what the forwarder contracts held of the token in the snapshot counted here.
   function review(events, plan, now) {
-    const { token, withdraw, deposit, hoursSinceDeposit, destination } = plan;
+    const { token, withdraw, deposit, hoursSinceDeposit, destination, held } = plan;
     if (!(withdraw > 0) || !Number.isFinite(withdraw)) throw new RangeError("withdraw must be a positive number");
     if (!DESTINATIONS.includes(destination)) throw new RangeError("destination must be same, linked or new");
     const same = crowd(events, token, 1, withdraw, TOL);
@@ -85,6 +97,7 @@
     const flag = (id, level, text) => flags.push({ id, level, text });
     if (destination === "same") flag("same-address", "high", "You are withdrawing to the address you deposited from. Both addresses are public, so an observer can connect the two without comparing amounts. Changing the amount does not help: use an address with no public link to it.");
     if (destination === "linked") flag("linked-address", "high", "The receiving address has a public transfer with your deposit address. An observer can follow it. Changing the amount does not help: use an address with no public link to it.");
+    if (held > 0 && withdraw > held) flag("over-pool", "high", `This is more than the ${held.toLocaleString("en-US", { maximumFractionDigits: 2 })} ${token} AnomaPay's forwarder contracts held in the snapshot counted here, so that much cannot arrive in one withdrawal from the pool as counted. Check the amount and the token; the pool may have grown since the snapshot.`);
     if (depositors === 1) flag("lone-match", "high", "Only one account deposited this amount of this token (or slightly more, to allow for a fee) in the data. An observer would look there first.");
     else if (exact === 1 && depositors < ENOUGH) flag("lone-match", "high", "Only one account deposited this amount of this token in the data; the other matches are slightly larger. An observer would look there first.");
     else if (depositors === 0) flag("no-match", "medium", roundTrip
@@ -103,14 +116,19 @@
     const level = destination === "same" ? "exposed" : flags.some((f) => f.level === "high") ? "stands out" : flags.length ? "be careful" : "blends in better";
     return { level, flags, depositors, sameAccounts: same.accounts, sameCount: same.count };
   }
-  // Up to three other ways to take out at most the same amount. Every part passes review() on its own
-  // (without the waiting check, which no amount can fix). Nothing is offered for a linked address.
+  // Up to three other ways out. Amounts are what arrives (after any fee), as in review(): a popular
+  // deposit of 1 also makes 0.98 arriving a covered amount, so both are candidates. Every part passes
+  // review() on its own (without the waiting check, which no amount can fix). Parts add up to at most
+  // the planned amount, except one option that arrives a little more when that is what passes: taking
+  // out 0.9718 is a fingerprint, but 0.98 arriving is covered. Nothing is offered for a linked address.
   function suggest(events, plan, now) {
     if (plan.destination !== "new") return [];
     const max = plan.withdraw * (1 + 1e-9);
-    const good = popular(events, plan.token, Infinity, now)
-      .filter((p) => review(events, { ...plan, withdraw: p.amount, hoursSinceDeposit: undefined }, now).level === "blends in better")
-      .map((p) => p.amount);
+    const fee = ROOM[plan.token] ? FLAT : 0;
+    const good = [...new Set(popular(events, plan.token, Infinity, now)
+      .flatMap((p) => (fee && p.amount > fee ? [p.amount, Number((p.amount - fee).toPrecision(10))] : [p.amount])))]
+      .filter((amount) => review(events, { ...plan, withdraw: amount, hoursSinceDeposit: undefined }, now).level === "blends in better")
+      .sort((a, b) => b - a);
     const fits = good.filter((a) => a <= max);
     const split = [];
     let rest = max;
@@ -121,6 +139,13 @@
       rest -= part;
     }
     const out = [], seen = new Set([String(plan.withdraw)]);
+    // A little more arriving, when the increase is within the fee room the check already allows for.
+    const room = Math.max(ROOM[plan.token] || 0, plan.withdraw * TOL);
+    const up = good.filter((a) => a > max && a - plan.withdraw <= room + 1e-9).at(-1);
+    if (up) {
+      seen.add(String([up]));
+      out.push({ parts: [up], left: 0, extra: Number((up - plan.withdraw).toPrecision(10)) });
+    }
     for (const parts of [split, [Math.max(0, ...fits)], ...fits.map((a) => [a])]) {
       if (out.length === 3 || !parts.length || !parts[0] || seen.has(String(parts))) continue;
       seen.add(String(parts));
@@ -130,14 +155,15 @@
     return out;
   }
   // A typed amount. "1,500" and "1,500.25" use the comma for thousands. "1,5" could mean 1.5 or 15, so it is refused
-  // (NaN) instead of being guessed. Empty is undefined.
+  // (NaN) instead of being guessed. Only a plain decimal is read: "1e3", "0x10" and the like are refused
+  // rather than silently becoming 1000 or 16. Empty is undefined.
   function parseAmount(text) {
     const s = String(text ?? "").trim().replace(/[\s_]/g, "");
     if (s === "") return undefined;
     if (s.includes(",")) return /^[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(s) ? Number(s.replace(/,/g, "")) : NaN;
-    return Number(s);
+    return /^(\d+(\.\d*)?|\.\d+)$/.test(s) ? Number(s) : NaN;
   }
-  const api = { parseAmount, DAY, crowd, candidates, matchStats, feeMarks, slack, significantDigits, popular, reuse, review, suggest };
+  const api = { parseAmount, DAY, crowd, candidates, matchStats, feeMarks, slack, significantDigits, popular, reuse, review, suggest, snapshotHeld };
   if (typeof module !== "undefined") module.exports = api;
   else root.BlendIn = api;
 })(this);

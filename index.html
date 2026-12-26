@@ -38,13 +38,14 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{border-top:1px so
 <div class="grid">
 <div><label for="token">Token</label><select id="token"></select></div>
 <div><label for="destination">Where will it go? (required)</label><select id="destination"><option value="">Choose</option><option value="same">The address I deposited from</option><option value="linked">An address that has sent or received with it</option><option value="new">A new address with no link to it</option></select></div>
-<div><label for="withdraw">Amount you will withdraw</label><input id="withdraw" inputmode="decimal" placeholder="e.g. 137.42"></div>
+<div><label for="withdraw">Amount that will arrive (after fees)</label><input id="withdraw" inputmode="decimal" placeholder="e.g. 137.42"><p class="mut">What lands at the new address, and what the chain shows. You ask for a little more: USDT and USDC withdrawals have arrived about 0.02 to 0.03 short.</p></div>
 <div><label for="deposit">Your deposit (optional)</label><input id="deposit" inputmode="decimal" placeholder="e.g. 137.42"></div>
 <div><label for="hours">Hours since you deposited (optional)</label><input id="hours" inputmode="decimal" placeholder="e.g. 2"></div>
 </div>
-<button id="go" type="button">Check</button>
+<button id="go" type="button">Check withdrawal</button>
 <div id="result" aria-live="polite"></div>
 <p class="mut">When the page loads it reads AnomaPay's forwarder events made since the snapshot, and the contracts' USDT and USDC balances, from public BNB Chain RPC nodes (bsc.api.pocket.network, bsc-rpc.publicnode.com, bsc-dataseed.bnbchain.org). They see your IP address, which site is asking and which blocks are read; no request contains your amounts or addresses.</p>
+<p class="mut"><label for="snapshotonly" style="display:inline"><input id="snapshotonly" type="checkbox" style="width:auto"> Snapshot only (no network)</label> — count only the saved snapshot and ask no node anything. The same choice is in the address as <code>?snapshot=1</code>, for a link that never phones out. Off by default.</p>
 <p class="mut">BlendIn never touches your funds: you withdraw in AnomaPay itself. See how a wallet could show this warning on its own screen in the <a href="demo/withdraw.html">demo withdraw screen</a>.</p>
 </section>
 
@@ -56,7 +57,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{border-top:1px so
 <div><label for="payamount">Amount (optional, makes a link)</label><input id="payamount" inputmode="decimal" autocomplete="off" placeholder="e.g. 12.5"></div>
 <div><label for="paytoken">Token</label><select id="paytoken"><option value="bsc:usdt">USDT on BNB Chain</option><option value="bsc:usdc">USDC on BNB Chain</option></select></div>
 </div>
-<div class="grid"><button id="paycheck" type="button">Check</button><button id="paysample" type="button" class="alt" style="margin-top:14px">Try a throwaway sample</button></div>
+<div class="grid"><button id="paycheck" type="button">Check payment</button><button id="paysample" type="button" class="alt" style="margin-top:14px">Try a throwaway sample</button></div>
 <div id="payresult" aria-live="polite"></div>
 <p class="mut">Checked in your browser with AnomaPay's <code>@anomaorg/anoma-app-sdk</code> (format and checksum only, not who owns it). A payment link contains the address, token and amount, so whoever holds the link can read them, and opening it sends them to anomapay.app. Payer and recipient both need AnomaPay, which is not available in every region, and its proving service still sees the transfer temporarily.</p>
 </section>

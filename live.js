@@ -150,7 +150,7 @@
   // One sentence saying how far the counted events go.
   const status = (r) => r.ok
     ? `Counting public events up to ${utc(r.toTs)} (read from the chain: ${r.added} newer than the snapshot${r.checked ? "; they add up to the contracts' balances" : ", not checked against the contracts' balances"}).`
-    : `Live read failed (${r.reason}): counting the snapshot only, which ends ${utc(r.toTs)}${age(r) >= 2 ? ` and is ${age(r)} days old. Treat a good result with extra care` : ""}.`;
+    : `Live read failed (${r.reason}): counting the snapshot only, which ends ${utc(r.toTs)}${age(r) >= 2 ? ` and is ${age(r)} days old. Treat a good result with extra care` : ""}. You can retry the live read; if it keeps failing, check your connection and try again later.`;
 
   // How much company a withdrawal of `amount` has had in the last day and week up to the end of the data.
   function recent(r, token, amount) {

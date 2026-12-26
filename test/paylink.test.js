@@ -30,6 +30,18 @@ test("links to other hosts are never called payment requests", () => {
   assert.strictEqual(P.read("javascript:alert(1)", ok).kind, "none");
   assert.strictEqual(P.read(payAddress, ok).kind, "none");
 });
+test("a foreign link says whether it is the protocol, credentials or the host", () => {
+  assert.deepStrictEqual(P.read(theirs.replace("https://", "http://"), ok),
+    { kind: "foreign", host: "anomapay.app", reason: "protocol" });
+  assert.strictEqual(P.read(theirs.replace("https://anomapay.app", "https://x@anomapay.app"), ok).reason, "credentials");
+  assert.strictEqual(P.read(theirs.replace("anomapay.app", "anomapay.app.evil.example"), ok).reason, "host");
+});
+test("rebuilding a parsed request drops anything pasted after it", () => {
+  const pasted = theirs + "?x=1#frag";
+  const link = P.read(pasted, ok);
+  assert.strictEqual(link.kind, "request");
+  assert.strictEqual(P.build(link, ok), theirs);
+});
 test("claim links and red envelopes are recognised as money", () => {
   for (const p of ["/claim/abc", "/personal/claim/abc", "/personal/red-envelope/abc"]) assert.strictEqual(P.read("https://anomapay.app" + p, ok).kind, "claim");
 });
