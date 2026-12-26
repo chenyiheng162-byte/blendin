@@ -68,7 +68,7 @@
   function source(toTs, live) {
     const days = Math.floor((Date.now() / 1000 - toTs) / B.DAY);
     const text = live === "reading" ? `Saved data to ${utc(toTs)}. Reading newer events; this may change.`
-      : live && !live.ok ? `Live read failed: saved data only, to ${utc(toTs)}.`
+      : live && !live.ok ? `Live read failed: saved data only, to ${utc(toTs)}. The live read can be retried; check your connection if it keeps failing.`
       : live ? `Read from the chain, to ${utc(toTs)}${live.checked ? "" : " (not checked against balances)"}.`
       : `Data to ${utc(toTs)}.`;
     return days >= 2 ? `${text} It is ${days} days old: treat a good result with extra care.` : text;

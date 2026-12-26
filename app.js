@@ -102,6 +102,18 @@
     const sameDay = el("p", window.LiveRead.recent(now, plan.token, plan.withdraw), "mut");
     sameDay.id = "sameday";
     $("result").querySelector("p.counts").after(note, sameDay);
+    if (newer && !newer.ok) {
+      const retry = el("button", "Retry live read", "alt");
+      retry.type = "button";
+      retry.addEventListener("click", () => {
+        retry.disabled = true;
+        note.textContent = "Retrying the live read...";
+        reading = undefined;
+        pool = undefined;
+        readNewer();
+      });
+      note.after(retry);
+    }
     showShare(plan);
   };
   // Read when the page loads. Pressing Check reads again after a failure or once the last read is ten minutes old.

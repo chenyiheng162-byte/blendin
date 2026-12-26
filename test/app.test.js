@@ -29,12 +29,30 @@ globalThis.PayLink = require("../paylink.js");
 globalThis.BLENDIN_DATA = { events: [[now - 90000, 0, "USDT", 10, 1]], fromTs: now - 200000, toTs: now, fromBlock: 1, toBlock: 2, dropped: {}, forwarders: [] };
 globalThis.AnomaDemo = { isValidPayAddress: () => true, payAddress: () => "sample-address" };
 let arrive;
-globalThis.LiveRead = { read: () => new Promise((r) => { arrive = r; }), status: () => "", recent: () => "" };
+globalThis.LiveRead = { read: () => new Promise((r) => { arrive = r; }),
+  status: (r) => (r.ok ? "Counting newer events." : "Live read failed: counting the snapshot only. You can retry the live read."),
+  recent: () => "" };
 globalThis.PoolShare = { balances: async () => null, share: () => "" };
 globalThis.BlendInWidget = { show: (box, events, plan) => { const p = new Node("p"); p.className = "counts"; p.textContent = `verdict for ${plan.withdraw}`; box.replaceChildren(p); } };
 require("../app.js");
 
 const set = (id, value, type = "input") => { byId(id).value = value; byId(id).fire(type); };
+const tick = () => new Promise((r) => setImmediate(r));
+
+test("a failed live read offers a retry, and the pool share line does not disappear", async () => {
+  arrive({ ok: false, reason: "no node answered", events: BLENDIN_DATA.events, toTs: now, toBlock: 2 });
+  await tick();
+  assert.match(byId("result").textContent, /Live read failed.*retry/);
+  assert.match(byId("result").textContent, /Pool share unavailable/);
+  const retry = byId("result").all().find((n) => n.tag === "button" && n.textContent === "Retry live read");
+  assert.ok(retry, "an explicit Retry button");
+  retry.fire("click");
+  assert.match(byId("result").textContent, /Retrying the live read/);
+  arrive({ ok: true, at: Date.now(), events: BLENDIN_DATA.events, toTs: now, toBlock: 3, added: 0, checked: true });
+  await tick();
+  assert.doesNotMatch(byId("result").textContent, /Retry live read|Live read failed/);
+  assert.match(byId("result").textContent, /verdict for 137\.42/);
+});
 
 test("a changed form drops the old verdict, and newer chain data does not bring it back", async () => {
   set("destination", "new");
