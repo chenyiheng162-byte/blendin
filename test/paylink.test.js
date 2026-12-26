@@ -11,7 +11,13 @@ const payAddress = "3ZrtbFHHUvYVbBeNKUAMWaqzhupBG1HYv5e1EAgEvuEFaSxxi8H7Y7awpSAk
 test("builds the same link as AnomaPay's own encoder, and reads it back", () => {
   const plan = { payAddress, token: "ethereum:xan", amount: "1000" };
   assert.strictEqual(P.build(plan, ok), theirs);
-  assert.deepStrictEqual(P.read(theirs, ok), { kind: "request", ...plan });
+  assert.deepStrictEqual(P.read(theirs, ok), { kind: "request", ...plan, url: theirs });
+});
+test("a link copied without https:// is read the same way", () => {
+  const bare = theirs.slice("https://".length);
+  assert.strictEqual(P.read(bare, ok).url, theirs);
+  assert.strictEqual(P.read("anomapay.app/personal/claim/abc", ok).kind, "claim");
+  assert.strictEqual(P.read("anomapay.app.example.com/personal/claim/abc", ok).kind, "none");
 });
 test("a changed or cut link is broken, not a request", () => {
   assert.strictEqual(P.read(theirs.slice(0, -40), ok).kind, "broken");
@@ -26,6 +32,11 @@ test("links to other hosts are never called payment requests", () => {
 });
 test("claim links and red envelopes are recognised as money", () => {
   for (const p of ["/claim/abc", "/personal/claim/abc", "/personal/red-envelope/abc"]) assert.strictEqual(P.read("https://anomapay.app" + p, ok).kind, "claim");
+});
+test("a claim link is called out with www or http in front, and such a payment link still is not trusted", () => {
+  for (const front of ["www.anomapay.app", "https://www.anomapay.app", "http://anomapay.app"])
+    assert.strictEqual(P.read(front + "/personal/claim/abc", ok).kind, "claim", front);
+  assert.strictEqual(P.read(theirs.replace("https://anomapay.app", "www.anomapay.app"), ok).kind, "foreign");
 });
 test("bad amounts, tokens and addresses are refused", () => {
   for (const amount of ["0", "0.0", "-1", "1e5", "1,000", "", "1|2"]) assert.throws(() => P.build({ payAddress, token: "bsc:usdt", amount }, ok), RangeError, amount);
