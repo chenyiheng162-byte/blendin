@@ -139,7 +139,7 @@
       const got = await fetchLogs(data, fetcher, o);
       if (got.held && !addsUp(data, got.logs, got.held)) throw new Error("the events read do not add up to the contracts' balances");
       const newer = await rows(data, got.logs);
-      return { ok: true, events: data.events.concat(newer), toTs: got.toTs, toBlock: got.toBlock, added: newer.length, checked: !!got.held, at: new Date() };
+      return { ok: true, events: data.events.concat(newer), toTs: got.toTs, toBlock: got.toBlock, added: newer.length, checked: !!got.held, held: got.held, at: new Date() };
     } catch (e) {
       return { ok: false, events: data.events, toTs: data.toTs, toBlock: data.toBlock, reason: e.message };
     }

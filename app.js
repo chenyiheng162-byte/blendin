@@ -120,7 +120,6 @@
   let shownExample = false;
   const check = (example = false) => {
     const plan = { token: $("token").value, destination: $("destination").value, withdraw: num("withdraw"), deposit: num("deposit"), hoursSinceDeposit: num("hours") };
-    plan.held = B.snapshotHeld(D, plan.token);
     const bad = !(plan.withdraw > 0) || !Number.isFinite(plan.withdraw) ||
       [plan.deposit, plan.hoursSinceDeposit].some((v) => v !== undefined && !(Number.isFinite(v) && v >= 0));
     if (bad || !plan.destination) { shown = undefined; shownExample = false; $("result").replaceChildren(el("p", bad ? (["withdraw", "deposit", "hours"].some((id) => Number.isNaN(num(id)) && $(id).value.includes(",")) ? "Write decimals with a dot, for example 1.5. A comma is read as thousands, as in 1,500." : "Enter positive numbers."): "Choose where the withdrawal will go.", "medium")); return; }
@@ -131,11 +130,12 @@
   let shown; // the plan whose result is on screen
   // "Now" is the end of the data being counted: the page knows nothing newer.
   const render = (plan) => {
-    window.BlendInWidget.show($("result"), now.events, plan, now.toTs, snapshotOnly() ? undefined : newer || "reading");
+    const counted = { ...plan, ...B.countedHeld(D, snapshotOnly() ? undefined : newer, plan.token) };
+    window.BlendInWidget.show($("result"), now.events, counted, now.toTs, snapshotOnly() ? undefined : newer || "reading");
     // The page runs an example on load: say so on the result, so it is not read as the visitor's numbers.
     if (shownExample) $("result").prepend(el("p", "Example result: these are sample numbers, not yours. Change the form and press Check withdrawal for your own.", "mut"));
     const note = el("p", snapshotOnly()
-      ? `Snapshot only (no network): counting the saved snapshot to ${new Date(D.toTs * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC. No node was asked anything.`
+      ? `Snapshot only (no network): counting the saved snapshot to ${new Date(D.toTs * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC. ${contacted ? "Nothing more is asked of any node; public nodes were asked before you switched to this." : "No node was asked anything."}`
       : newer ? window.LiveRead.status(newer) : "Reading newer events from the chain; this result may change.", "mut");
     note.id = "livenote";
     const sameDay = el("p", window.LiveRead.recent(now, plan.token, plan.withdraw), "mut");
@@ -156,11 +156,20 @@
     showShare(plan);
   };
   // Read when the page loads. Pressing Check reads again after a failure or once the last read is ten minutes old.
-  let newer, reading;
+  let newer, reading, contacted = false;
+  // Switching to snapshot only ends the generation: a read still under way sends nothing more and its answer is dropped.
+  let generation = 0;
+  const net = () => {
+    const mine = generation;
+    contacted = true;
+    return (url, init) => (mine === generation ? fetch(url, init) : Promise.reject(new Error("switched to snapshot only")));
+  };
   const readNewer = () => {
     if (snapshotOnly()) return Promise.resolve();
     if (newer?.ok && Date.now() - newer.at > 600000) reading = undefined;
-    return (reading ||= window.LiveRead.read(D, (url, init) => fetch(url, init)).then((r) => {
+    const mine = generation;
+    return (reading ||= window.LiveRead.read(D, net()).then((r) => {
+    if (mine !== generation) return;
     // A failed re-read keeps the last good one, so the line under the result matches the data being counted.
     if (r.ok) now = newer = r;
     else { reading = undefined; if (!newer?.ok) newer = r; }
@@ -171,7 +180,7 @@
   // Read once per page load, with the same request whatever is typed. If it fails, the line stays hidden
   // and the next check tries again.
   let pool;
-  const readPool = () => (pool ||= window.PoolShare.balances(D.forwarders, (url, init) => fetch(url, init))
+  const readPool = () => (pool ||= window.PoolShare.balances(D.forwarders, net())
     .then((held) => { if (!held) pool = undefined; return held && { ...held, at: new Date() }; }));
   const showShare = ({ token, withdraw }) => {
     const line = el("p", "", "mut");
@@ -209,6 +218,7 @@
   $("snapshotonly").addEventListener("change", () => {
     snapshot = $("snapshotonly").checked;
     if (snapshot) {
+      generation++;
       // Back to the snapshot alone; nothing further is asked of any node.
       now = { events: D.events, toTs: D.toTs, toBlock: D.toBlock };
       newer = reading = pool = undefined;
