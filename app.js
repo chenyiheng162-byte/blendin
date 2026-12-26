@@ -32,7 +32,7 @@
     }
     if (link.kind === "foreign") return say("high", `This link goes to ${link.host}, not anomapay.app. Do not pay through it until you have asked the person who sent it.`);
     if (link.kind === "broken") return say("high", "This anomapay.app link is not a complete payment request. Part of it may be missing: ask them to send it again.");
-    if (link.kind === "request") return say("ok", `This link asks you to pay ${link.amount} ${tokenName(link.token)} to ${short(link.payAddress)}. The address passes its checksum. Confirm the amount and the last characters with the person before paying.`, el("p", PRIVATE, "mut"), openLink(text));
+    if (link.kind === "request") return say("ok", `This link asks you to pay ${link.amount} ${tokenName(link.token)} to ${short(link.payAddress)}. The address passes its checksum. Confirm the amount and the last characters with the person before paying.`, el("p", PRIVATE, "mut"), openLink(link.url));
     if (!sdk.isValidPayAddress(text)) return say("high", "Not a valid Pay Address. Look for a missing or changed character and ask them to send it again.");
     if (!amount) return say("ok", "Valid Pay Address. Send to it inside AnomaPay instead of withdrawing.", el("p", PRIVATE + " Add an amount to get a payment link for it.", "mut"));
     let url;

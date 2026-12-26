@@ -34,10 +34,11 @@
     return `${ORIGIN}/personal/pay/${encode58([...decode58(payAddress), ...new TextEncoder().encode(`${token}|${amount}`)])}`;
   }
 
-  // What a pasted link is: { kind: "request", payAddress, token, amount }, or kind "claim", "foreign", "broken" or "none".
+  // What a pasted link is: { kind: "request", payAddress, token, amount, url }, or kind "claim", "foreign", "broken" or "none".
   function read(text, isValid) {
+    // A link is often copied without "https://". Read it the same way, so a claim link is still called out.
     let url;
-    try { url = new URL(text); } catch { return { kind: "none" }; }
+    try { url = new URL(/^anomapay\.app\//i.test(text) ? `https://${text}` : text); } catch { return { kind: "none" }; }
     if (!/^https?:$/.test(url.protocol)) return { kind: "none" };
     if (url.origin !== ORIGIN || url.username || url.password) return { kind: "foreign", host: url.host };
     if (/^\/([a-z]+\/)?(claim|red-envelope)\/./.test(url.pathname)) return { kind: "claim" };
@@ -46,7 +47,7 @@
       const bytes = decode58(data[1]), payAddress = encode58(bytes.slice(0, ADDRESS_BYTES));
       const [token, amount, ...rest] = new TextDecoder("utf-8", { fatal: true }).decode(bytes.slice(ADDRESS_BYTES)).split("|");
       if (rest.length || !isValid(payAddress) || !TOKEN.test(token) || !AMOUNT.test(amount)) throw new RangeError("bad data");
-      return { kind: "request", payAddress, token, amount };
+      return { kind: "request", payAddress, token, amount, url: url.href };
     } catch { return { kind: "broken" }; }
   }
   const api = { build, read };

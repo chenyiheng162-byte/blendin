@@ -11,7 +11,13 @@ const payAddress = "3ZrtbFHHUvYVbBeNKUAMWaqzhupBG1HYv5e1EAgEvuEFaSxxi8H7Y7awpSAk
 test("builds the same link as AnomaPay's own encoder, and reads it back", () => {
   const plan = { payAddress, token: "ethereum:xan", amount: "1000" };
   assert.strictEqual(P.build(plan, ok), theirs);
-  assert.deepStrictEqual(P.read(theirs, ok), { kind: "request", ...plan });
+  assert.deepStrictEqual(P.read(theirs, ok), { kind: "request", ...plan, url: theirs });
+});
+test("a link copied without https:// is read the same way", () => {
+  const bare = theirs.slice("https://".length);
+  assert.strictEqual(P.read(bare, ok).url, theirs);
+  assert.strictEqual(P.read("anomapay.app/personal/claim/abc", ok).kind, "claim");
+  assert.strictEqual(P.read("anomapay.app.example.com/personal/claim/abc", ok).kind, "none");
 });
 test("a changed or cut link is broken, not a request", () => {
   assert.strictEqual(P.read(theirs.slice(0, -40), ok).kind, "broken");
