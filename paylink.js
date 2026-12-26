@@ -42,7 +42,12 @@
     // A link is often copied without "https://". Read it the same way, so a claim link is still called out.
     // Claim links are usually shared inside a message ("here you go: https://…"): look at every word too.
     const words = text.split(/\s+/);
-    if (words.length > 1 && words.some((word) => read(word.replace(/^[(<["'“‘]+/, ""), isValid).kind === "claim")) return { kind: "claim" };
+    // A word may carry something in front of the link ("<", "链接："): read it from where the link starts.
+    for (const word of words) {
+      const at = word.search(/https?:\/\/|(www\.)?anomapay\.app\//i);
+      const link = at < 0 ? "" : word.slice(at);
+      if (link && link !== text && read(link, isValid).kind === "claim") return { kind: "claim" };
+    }
     let url;
     try { url = new URL(/^(www\.)?anomapay\.app\//i.test(text) ? `https://${text}` : text); } catch { return { kind: "none" }; }
     if (!/^https?:$/.test(url.protocol)) return { kind: "none" };

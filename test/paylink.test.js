@@ -56,7 +56,7 @@ test("bad amounts, tokens and addresses are refused", () => {
   assert.throws(() => P.build({ payAddress: payAddress.slice(0, -1), token: "bsc:usdt", amount: "1" }, ok), RangeError);
 });
 test("a claim link inside a pasted message is still called out", () => {
-  for (const text of ["here you go: https://anomapay.app/personal/claim/abc", "claim it (anomapay.app/claim/abc) today", "Gift\n<https://anomapay.app/personal/red-envelope/abc>"])
+  for (const text of ["here you go: https://anomapay.app/personal/claim/abc", "claim it (anomapay.app/claim/abc) today", "Gift\n<https://anomapay.app/personal/red-envelope/abc>", "<https://anomapay.app/claim/abc>", "链接：https://anomapay.app/claim/abc", "url=anomapay.app/claim/abc"])
     assert.strictEqual(P.read(text, ok).kind, "claim", text);
   assert.strictEqual(P.read("please pay me: " + theirs, ok).kind, "none");
 });
