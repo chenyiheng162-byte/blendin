@@ -55,7 +55,22 @@
     if (sample) return say("ok", `Valid Pay Address. With a real one you would now get a payment link for ${amount} ${tokenName(token)}.`);
     const copy = el("button", "Copy the link to share", "alt");
     copy.type = "button";
-    copy.addEventListener("click", () => navigator.clipboard.writeText(url).then(() => { copy.textContent = "Copied"; }, () => { copy.textContent = "Copy failed: use the button above"; }));
+    let shownLink;
+    copy.addEventListener("click", () => {
+      const failed = () => {
+        copy.textContent = "Copy failed: copy the link from the box below";
+        if (!shownLink) {
+          shownLink = el("input", "", "alt");
+          shownLink.readOnly = true;
+          shownLink.value = url;
+          shownLink.title = "Payment link: select and copy it yourself";
+          copy.after(shownLink);
+        }
+        shownLink.select?.();
+      };
+      if (navigator.clipboard) navigator.clipboard.writeText(url).then(() => { copy.textContent = "Copied"; }, failed);
+      else failed();
+    });
     say("ok", `Valid Pay Address. Payment link ready: ${amount} ${tokenName(token)} to ${short(text)}.`, el("p", PRIVATE, "mut"), openLink(url), el("p", ""), copy);
   };
   $("paycheck").addEventListener("click", () => payee(false));

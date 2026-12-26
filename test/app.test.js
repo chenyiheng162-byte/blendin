@@ -93,3 +93,20 @@ test("a pasted payment link is opened rebuilt, without its query or fragment, an
   assert.match(byId("payresult").textContent, /uses http, not https/);
   assert.doesNotMatch(byId("payresult").textContent, /goes to anomapay\.app, not anomapay\.app/);
 });
+
+test("a failed copy of the payment link shows the link to copy by hand", async () => {
+  Object.defineProperty(globalThis, "navigator", { configurable: true,
+    value: { clipboard: { writeText: async () => { throw new Error("denied"); } } } });
+  byId("payee").value = "PayAddress";
+  byId("payamount").value = "12.5";
+  byId("paytoken").value = "bsc:usdt";
+  byId("paycheck").fire("click");
+  const copy = byId("payresult").all().find((n) => n.tag === "button" && /Copy the link/.test(n.textContent));
+  assert.ok(copy);
+  copy.fire("click");
+  await tick();
+  assert.match(copy.textContent, /Copy failed: copy the link from the box below/);
+  const box = byId("payresult").all().find((n) => n.tag === "input");
+  assert.ok(box && box.readOnly, "a selectable box with the link");
+  assert.match(box.value, /^https:\/\/anomapay\.app\/personal\/pay\//);
+});

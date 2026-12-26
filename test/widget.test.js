@@ -11,7 +11,8 @@ class Node {
   append(...nodes) { this.adopt(nodes, this.children.length); }
   replaceChildren(...nodes) { this.children = []; this.append(...nodes); }
   after(...nodes) { this.parent.adopt(nodes, this.parent.children.indexOf(this) + 1); }
-  addEventListener() {}
+  addEventListener(type, fn) { (this.listeners ||= {})[type] = fn; }
+  fire(type) { this.listeners?.[type]?.(); }
   focus() { document.activeElement = this; }
   all() { return this.children.flatMap((c) => [c, ...c.all()]); }
   querySelectorAll(selector) {
@@ -142,4 +143,15 @@ test("no flag says newer deposits are left out next to a live read", () => {
     assert.doesNotMatch(box.textContent, /not counted|data counted here yet/);
     assert.match(box.textContent, /after the data ends/);
   }
+});
+
+test("a failed copy of the amount is said out loud, not swallowed", async () => {
+  Object.defineProperty(globalThis, "navigator", { configurable: true,
+    value: { clipboard: { writeText: async () => { throw new Error("denied"); } } } });
+  const box = card(accounts(5));
+  box.querySelector("a.btn").fire("click");
+  await new Promise((r) => setImmediate(r));
+  assert.match(box.textContent, /Copy failed: type 10 yourself in AnomaPay\./);
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: {} });
+  assert.match(card(accounts(5)).textContent, /Copying is not available here: type 10 yourself\./);
 });
