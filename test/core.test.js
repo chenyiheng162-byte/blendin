@@ -152,6 +152,20 @@ test("the 137.42 round trip stays red and never says the amount points to nobody
   assert.strictEqual(B.review(D.events, plan({ withdraw: 137.42, deposit: 137.42 }), D.toTs).level, "stands out");
 });
 
+test("an amount above what the pool held in the snapshot stands out", () => {
+  const held = B.snapshotHeld(D, "USDT");
+  assert.ok(held > 1000 && held < 100000, `snapshot USDT held ${held}`);
+  const r = B.review(D.events, plan({ withdraw: 1000000, held }), D.toTs);
+  assert.strictEqual(r.level, "stands out");
+  assert.strictEqual(r.flags.find((f) => f.level === "high").id, "over-pool");
+  assert.match(r.flags[0].text, /more than the [\d,]+(\.\d+)? USDT .* held in the snapshot/);
+  // Without a held figure, or below it, no such flag.
+  assert.ok(!B.review(D.events, plan({ withdraw: 1000000 }), D.toTs).flags.some((f) => f.id === "over-pool"));
+  assert.ok(!B.review(D.events, plan({ withdraw: 1, held }), D.toTs).flags.some((f) => f.id === "over-pool"));
+  assert.strictEqual(B.snapshotHeld(D, "NOPE"), undefined);
+  assert.strictEqual(B.snapshotHeld({}, "USDT"), undefined);
+});
+
 test("typed amounts: a comma is thousands or it is refused, never guessed", () => {
   const { parseAmount } = require("../core.js");
   assert.strictEqual(parseAmount(""), undefined);

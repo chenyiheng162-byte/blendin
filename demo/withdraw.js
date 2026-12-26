@@ -10,6 +10,7 @@
   // The confirm button stays off until the warning for exactly these inputs is on screen.
   const update = () => {
     const plan = { token: $("token").value, destination: $("destination").value, withdraw: (window.BlendIn.parseAmount($("withdraw").value) ?? NaN) };
+    plan.held = window.BlendIn.snapshotHeld(D, plan.token);
     const ready = plan.destination !== "" && plan.withdraw > 0 && Number.isFinite(plan.withdraw);
     $("done").textContent = "";
     $("hint").hidden = ready;

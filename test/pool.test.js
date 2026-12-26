@@ -48,6 +48,13 @@ test("the sentence", () => {
   for (const [amount, held] of [[undefined, 10], [NaN, 10], [-1, 10], [1, 0], [1, undefined]]) assert.strictEqual(P.share(amount, held, "USDT", at), "");
 });
 
+test("the sentence can carry the snapshot balance with its date instead of a live read", () => {
+  const note = "saved snapshot to 2026-12-26 05:52 UTC; live balance not read";
+  assert.match(P.share(1000000, 1826.63, "USDT", null, note),
+    /^This is more than the 1,827 USDT held by AnomaPay's forwarder contracts on BNB Chain \(saved snapshot to 2026-12-26 05:52 UTC; live balance not read\)\.$/);
+  assert.match(P.share(137.42, 1826.63, "USDT", null, note), /about 7\.5% of the 1,827 USDT/);
+});
+
 test("the page is allowed to reach the listed nodes and nothing else", () => {
   const html = fs.readFileSync(path.join(__dirname, "../index.html"), "utf8");
   assert.strictEqual(/connect-src ([^;"]+)/.exec(html)[1], [...new Set([...require("../live.js").RPCS, ...P.RPCS])].join(" "));

@@ -86,6 +86,7 @@
   const num = (id) => window.BlendIn.parseAmount($(id).value);
   const check = () => {
     const plan = { token: $("token").value, destination: $("destination").value, withdraw: num("withdraw"), deposit: num("deposit"), hoursSinceDeposit: num("hours") };
+    plan.held = B.snapshotHeld(D, plan.token);
     const bad = !(plan.withdraw > 0) || !Number.isFinite(plan.withdraw) ||
       [plan.deposit, plan.hoursSinceDeposit].some((v) => v !== undefined && !(Number.isFinite(v) && v >= 0));
     if (bad || !plan.destination) { shown = undefined; $("result").replaceChildren(el("p", bad ? (["withdraw", "deposit", "hours"].some((id) => Number.isNaN(num(id)) && $(id).value.includes(",")) ? "Write decimals with a dot, for example 1.5. A comma is read as thousands, as in 1,500." : "Enter positive numbers."): "Choose where the withdrawal will go.", "medium")); return; }
@@ -123,12 +124,21 @@
   const showShare = ({ token, withdraw }) => {
     const line = el("p", "", "mut");
     line.id = "poolshare";
-    line.hidden = true;
     $("sameday").after(line);
+    // The line never just disappears: live balance if it can be read, else the snapshot's held
+    // balance with its date, else a placeholder saying the share is unavailable.
+    const snapshot = () => {
+      const held = B.snapshotHeld(D, token);
+      const note = `saved snapshot to ${new Date(D.toTs * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC; live balance not read`;
+      line.textContent = window.PoolShare.share(withdraw, held, token, null, note) ||
+        "Pool share unavailable: no balance for this token in the snapshot, and the live balance could not be read.";
+    };
+    line.textContent = "Pool share: reading the contracts' balances...";
     readPool().then((held) => {
       const text = window.PoolShare.share(withdraw, held?.[token], token, held?.at);
-      if (text) { line.textContent = text; line.hidden = false; }
-    });
+      if (text) line.textContent = text;
+      else snapshot();
+    }, snapshot);
   };
   // On a phone the answer lands below the form: bring it on screen after a press, or nothing seems to happen.
   const reveal = () => $("result").scrollIntoView({

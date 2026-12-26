@@ -13,6 +13,7 @@
   const REASONS = {
     "same-address": "You are sending it back to the address that deposited it.",
     "linked-address": "That address has a public transfer with your deposit address.",
+    "over-pool": "This is more than the pool held in the snapshot counted here.",
     "lone-match": "Only one account deposited this amount, so an observer looks there first.",
     "round-trip": "You take out about what you put in, and few others put that much in.",
     "no-match": "No single deposit counted here matches this amount.",
@@ -140,6 +141,7 @@
   // Resolves to the final review, or to null if the box has been given another plan in the meantime.
   async function mount(box, plan) {
     const D = window.BLENDIN_DATA, L = window.LiveRead, mine = {};
+    if (plan.held === undefined && D) plan = { ...plan, held: B.snapshotHeld(D, plan.token) };
     latest.set(box, mine);
     const draw = (data, state, note) => {
       const r = show(box, data.events, plan, data.toTs, state);

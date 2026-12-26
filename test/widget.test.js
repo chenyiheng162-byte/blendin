@@ -129,6 +129,13 @@ test("suggestions say amounts arrive, each part pays its own fee, and a little m
   assert.match(split.textContent, /a split pays that fee once per part/);
 });
 
+test("an amount above the snapshot pool balance stands out with that reason in sight", () => {
+  const box = card(accounts(6, 1), plan({ withdraw: 1000000, held: 1826.63 }));
+  assert.match(outside(box), /This would stand out/);
+  assert.match(outside(box), /more than the pool held in the snapshot/);
+  assert.match(box.textContent, /more than the 1,826\.63 USDT .* held in the snapshot/);
+});
+
 test("no flag says newer deposits are left out next to a live read", () => {
   for (const extra of [{}, { deposit: 10 }]) {
     const box = card([], plan(extra), { ok: true, checked: true });
