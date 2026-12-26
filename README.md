@@ -30,7 +30,7 @@ in, can give away what the pool was meant to hide. Before you withdraw, BlendIn:
 | Events in `data.js` | Real: AnomaPay ERC20 forwarder logs on BNB Smart Chain, checkable with `scripts/verify.py` |
 | Events newer than `data.js` | Real: the same logs, read by the browser from public RPC nodes (`live.js`). They must add up to the contracts' balances; if they do not, or a read fails, the page counts the snapshot alone and says when it ends |
 | The check, the suggestions, the page | Real, runs in your browser |
-| Pool share line | Real: `balanceOf` of the forwarder contracts, read from a public RPC node when the page loads and shown with the time; hidden if unavailable |
+| Pool share line | Real: `balanceOf` of the forwarder contracts, read from a public RPC node when the page loads and shown with the time; if that read fails, the line uses the saved snapshot's balance and says so with its date |
 | "Open AnomaPay" button | A plain link to https://anomapay.app/enter (it can copy an amount; the withdrawal is not pre-filled) |
 | `demo/withdraw.html` | **Demo**: a made-up wallet screen. No wallet, no AnomaPay backend, no transaction |
 | Pay Address check on the main page | Real: `isValidPayAddress` from `@anomaorg/anoma-app-sdk` 2.0.1 (format and checksum only, not ownership) |

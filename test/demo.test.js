@@ -50,3 +50,14 @@ test("a green result confirms in one press, and no destination keeps Confirm off
   set("destination", "");
   assert.strictEqual(byId("confirm").disabled, true);
 });
+
+test("the hint asks for what is missing: the destination, or a readable amount", () => {
+  set("destination", "");
+  assert.match(byId("hint").textContent, /Choose a destination/);
+  set("destination", "new");
+  set("withdraw", "1,5");
+  assert.strictEqual(byId("hint").hidden, false);
+  assert.match(byId("hint").textContent, /Enter a positive amount/);
+  set("withdraw", "1");
+  assert.strictEqual(byId("hint").hidden, true);
+});

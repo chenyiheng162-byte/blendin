@@ -40,6 +40,9 @@
   // fields instead of opening the pasted text, so any query or fragment pasted with it is dropped.
   function read(text, isValid) {
     // A link is often copied without "https://". Read it the same way, so a claim link is still called out.
+    // Claim links are usually shared inside a message ("here you go: https://…"): look at every word too.
+    const words = text.split(/\s+/);
+    if (words.length > 1 && words.some((word) => read(word.replace(/^[(<["'“‘]+/, ""), isValid).kind === "claim")) return { kind: "claim" };
     let url;
     try { url = new URL(/^(www\.)?anomapay\.app\//i.test(text) ? `https://${text}` : text); } catch { return { kind: "none" }; }
     if (!/^https?:$/.test(url.protocol)) return { kind: "none" };
