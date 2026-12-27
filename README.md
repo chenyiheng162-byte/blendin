@@ -28,9 +28,9 @@ in, can give away what the pool was meant to hide. Before you withdraw, BlendIn:
 | Part | Status |
 | --- | --- |
 | Events in `data.js` | Real: AnomaPay ERC20 forwarder logs on BNB Smart Chain, checkable with `scripts/verify.py` |
-| Events newer than `data.js` | Real: the same logs, read by the browser from public RPC nodes (`live.js`). They must add up to the contracts' balances; if they do not, or a read fails, the page counts the snapshot alone and says when it ends |
+| Events newer than `data.js` | Real: the same logs, read by the browser from public RPC nodes (`live.js`). Failed log requests or a balance mismatch leave the last successful read in place, or the saved snapshot on first load. If balances are unavailable, the page counts the logs and labels them unchecked |
 | The check, the suggestions, the page | Real, runs in your browser |
-| Pool share line | Real: `balanceOf` of the forwarder contracts, read from a public RPC node when the page loads and shown with the time; hidden if unavailable |
+| Pool share line | Shows the live USDT or USDC balance with its read time when available. Otherwise it uses the dated snapshot balance or says the share is unavailable |
 | "Open AnomaPay" button | A plain link to https://anomapay.app/enter (it can copy an amount; the withdrawal is not pre-filled) |
 | `demo/withdraw.html` | **Demo**: a made-up wallet screen. No wallet, no AnomaPay backend, no transaction |
 | Pay Address check on the main page | Real: `isValidPayAddress` from `@anomaorg/anoma-app-sdk` 2.0.1 (format and checksum only, not ownership) |
@@ -40,9 +40,11 @@ in, can give away what the pool was meant to hide. Before you withdraw, BlendIn:
 
 ## Use
 
-Open `index.html`. It is static and asks for no wallet. A pasted Pay Address is checked in the browser.
+Open `index.html` and choose an example. No wallet is needed. A pasted Pay Address is checked in the browser.
+Open `index.html?snapshot=1` to skip all RPC requests from the start. Switching on **Snapshot only** later
+stops further requests. The switch updates the URL so reloading keeps that choice.
 
-The main page talks to public BNB Chain RPC nodes, for two things:
+By default the main page asks public BNB Chain RPC nodes for the following data.
 
 - **Newer events.** `eth_blockNumber`, one `eth_getBlockByNumber`, then `eth_getLogs` for the two forwarder contracts
   from the block after the snapshot to 40 blocks behind the head, 5000 blocks per request and three at a time.
@@ -51,10 +53,10 @@ The main page talks to public BNB Chain RPC nodes, for two things:
   2026 it refused 13 of 30 identical 5000-block requests ("block range exceeds maximum 500") and answered the other
   17, so a refused request is sent again, up to 16 times. It also limits how many requests one address may make: then
   the read pauses and goes on. All ranges must answer: after 90 seconds, more than 300,000 blocks (about a day and a
-  half) or any missing range, the page counts the snapshot alone and says so. A six-hour gap is about 10 ranges.
+  half) or any missing range, the page keeps the last successful read or the initial snapshot. A six-hour gap is about 10 ranges.
 - **A check on those events.** One batch of `balanceOf` calls for the tokens in the snapshot, at the same block. The
   balance at the snapshot plus deposits minus withdrawals must equal it exactly, so an event a node leaves out does
-  not go unnoticed if it moves a balance (events that cancel each other out would): on a mismatch only the snapshot is counted. If no node gives the balances, the page says the events
+  not go unnoticed if it moves a balance (events that cancel each other out would): a mismatch discards the new read. If no node gives the balances, the page says the events
   were not checked.
 - **Pool share.** The USDT and USDC balances of the forwarder contracts (`bsc-rpc.publicnode.com`, or
   `bsc-dataseed.bnbchain.org`).
@@ -140,7 +142,7 @@ out". `node scripts/stats.js` prints the counts.
 
 ## Reproduce
 
-    node scripts/stats.js                 # the event counts and check results above, from data.js
+    node scripts/stats.js                 # counts for the current data.js, which changes after each refresh
     node --test                           # Node 20 or later
     python3 scripts/fetch.py 1500         # rebuild data.js; resumable, run again until it finishes
     python3 scripts/verify.py             # after fetch.py: look every row up again, then reconcile balances
@@ -169,7 +171,7 @@ Account addresses are replaced with sequential numbers before the snapshot is wr
 snapshot also keeps eight hex digits of a SHA-256 of each address, so that a newer event from the same account is not
 counted as a new one. That is not secrecy: the chain is public and anyone can redo the matching.
 The tool offers no search by address or transaction and never asks for one.
-Opening the page contacts its web host and public RPC nodes (see [Use](#use)).
+Opening the hosted page contacts its web host and, by default, public RPC nodes (see [Use](#use)).
 
 ## Limits
 
