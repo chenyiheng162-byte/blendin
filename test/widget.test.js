@@ -156,6 +156,25 @@ test("a failed copy of the amount is said out loud, not swallowed", async () => 
   assert.match(card(accounts(5)).textContent, /Copying is not available here: type 10 yourself\./);
 });
 
+test("only the latest copy result is shown, however often the button is pressed", async () => {
+  let fail = true;
+  Object.defineProperty(globalThis, "navigator", { configurable: true,
+    value: { clipboard: { writeText: async () => { if (fail) throw new Error("denied"); } } } });
+  const box = card(accounts(5));
+  const press = async () => { box.querySelector("a.btn").fire("click"); await new Promise((r) => setImmediate(r)); };
+  await press();
+  assert.match(box.textContent, /Copy failed: type 10/);
+  fail = false;
+  await press();
+  await press();
+  assert.doesNotMatch(box.textContent, /Copy failed/);
+  assert.strictEqual(box.textContent.match(/Copied 10\./g).length, 1);
+  fail = true;
+  await press();
+  assert.doesNotMatch(box.textContent, /Copied 10\./);
+  assert.strictEqual(box.textContent.match(/Copy failed/g).length, 1);
+});
+
 test("no Open AnomaPay hand-off beside a same or linked address warning", () => {
   for (const destination of ["same", "linked"]) {
     const box = card(accounts(8), plan({ destination }));

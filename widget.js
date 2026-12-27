@@ -126,10 +126,17 @@
     const canCopy = first && typeof navigator.clipboard?.writeText === "function";
     const open = el("a", canCopy ? `Copy ${fmt(first)} and open AnomaPay` : "Open AnomaPay", "btn");
     open.href = "https://anomapay.app/enter"; open.target = "_blank"; open.rel = "noopener noreferrer";
+    // One line for how the latest press went: an earlier "Copy failed" must not stay beside a later "Copied".
+    let said;
+    const tell = (text, cls) => {
+      if (!said) open.after(said = el("p"));
+      said.textContent = text;
+      said.className = cls;
+    };
     if (canCopy) open.addEventListener("click", () => navigator.clipboard.writeText(String(first)).then(
-      () => open.after(el("p", `Copied ${fmt(first)}.`, "mut")),
+      () => tell(`Copied ${fmt(first)}.`, "mut"),
       // Never fail silently: the clipboard may still hold something else.
-      () => open.after(el("p", `Copy failed: type ${fmt(first)} yourself in AnomaPay.`, "medium"))));
+      () => tell(`Copy failed: type ${fmt(first)} yourself in AnomaPay.`, "medium")));
     // The copied number is the amount that should arrive, not the amount to ask for.
     const copied = first ? el("p", `${fmt(first)} ${plan.token} is the amount that should arrive` +
       (plan.token === "USDT" || plan.token === "USDC" ? `; ask for more to cover the fee (small withdrawals have arrived about 0.01 to 0.03 ${plan.token} short, larger ones can cost more).` : ".") +
