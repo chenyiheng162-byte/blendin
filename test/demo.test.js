@@ -21,6 +21,8 @@ globalThis.AnomaDemo = { payAddress: () => "sample-address", isValidPayAddress: 
 // The widget's verdict, by destination: same is red, new is green.
 globalThis.BlendInWidget = { show: (box, events, plan) => ({ level: plan.destination === "same" ? "exposed" : "blends in better" }) };
 byId("withdraw").value = "1";
+const html = require("node:fs").readFileSync(require("node:path").join(__dirname, "../demo/withdraw.html"), "utf8");
+byId("hint").textContent = html.match(/id="hint"[^>]*>([^<]*)/)[1];
 require("../demo/withdraw.js");
 
 const set = (id, value) => { byId(id).value = value; byId(id).fire("input"); };
@@ -49,4 +51,19 @@ test("a green result confirms in one press, and no destination keeps Confirm off
   assert.strictEqual(byId("done").textContent, "Demo only: nothing was signed or sent.");
   set("destination", "");
   assert.strictEqual(byId("confirm").disabled, true);
+});
+
+test("the demo asks for whichever field is missing before it allows confirmation", () => {
+  set("destination", "");
+  assert.match(byId("hint").textContent, /Choose a destination/);
+  set("destination", "new");
+  for (const invalid of ["", "0", "1,5"]) {
+    set("withdraw", invalid);
+    assert.strictEqual(byId("hint").hidden, false);
+    assert.match(byId("hint").textContent, /positive amount.*1\.5/);
+    assert.strictEqual(byId("confirm").disabled, true);
+  }
+  set("withdraw", "1.5");
+  assert.strictEqual(byId("hint").hidden, true);
+  assert.strictEqual(byId("confirm").disabled, false);
 });
