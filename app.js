@@ -19,7 +19,8 @@
   // Snapshot only: no node is asked anything. Off by default; ?snapshot=1 in the address turns it on
   // before anything is read, and the checkbox on the page does the same from then on.
   const asked = new URLSearchParams(window.location?.search || "");
-  let snapshot = ["snapshot", "snapshotonly", "snapshot-only"].some((k) => asked.has(k) && asked.get(k) !== "0");
+  const snapshotKeys = ["snapshot", "snapshotonly", "snapshot-only"];
+  let snapshot = snapshotKeys.some((k) => asked.has(k) && asked.get(k) !== "0");
   const snapshotOnly = () => snapshot;
   $("snapshotonly").checked = snapshot;
 
@@ -218,6 +219,16 @@
   for (const id of ["payee", "payamount", "paytoken"]) $(id).addEventListener(id === "paytoken" ? "change" : "input", () => $("payresult").replaceChildren());
   $("snapshotonly").addEventListener("change", () => {
     snapshot = $("snapshotonly").checked;
+    // Keep the preference in this tab's URL without storing form inputs.
+    try {
+      const url = new URL(window.location.href);
+      for (const key of snapshotKeys) url.searchParams.delete(key);
+      if (snapshot) url.searchParams.set("snapshot", "1");
+      window.history.replaceState(window.history.state, "", url.href);
+      $("snapshotstatus").textContent = "";
+    } catch {
+      $("snapshotstatus").textContent = "Could not update the URL. Reloading will use the setting in the old URL.";
+    }
     if (snapshot) {
       generation++;
       // Back to the snapshot alone; nothing further is asked of any node.
