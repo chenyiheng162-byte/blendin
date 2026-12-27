@@ -70,6 +70,8 @@ def collect(budget, st):
                     b = a + size - 1
             try:
                 logs = call(url, "eth_getLogs", [{"fromBlock": hex(a), "toBlock": hex(b), "address": FORWARDERS}])
+                if not isinstance(logs, list):  # a node without old history answers null: the range is not read
+                    raise ValueError("no log list")
                 with lock:
                     done.append((a, b))
                     st["logs"] += logs

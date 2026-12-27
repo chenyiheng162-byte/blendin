@@ -143,7 +143,7 @@ out". `node scripts/stats.js` prints the counts.
 ## Reproduce
 
     node scripts/stats.js                 # counts for the current data.js, which changes after each refresh
-    node --test                           # Node 20 or later
+    node --test                           # Node 20 or later, and Python 3 for test/fetch.test.js
     python3 scripts/fetch.py 1500         # rebuild data.js; resumable, run again until it finishes
     python3 scripts/verify.py             # after fetch.py: look every row up again, then reconcile balances
 
