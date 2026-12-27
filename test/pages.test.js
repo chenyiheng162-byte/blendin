@@ -35,3 +35,17 @@ test("both destination menus explain the linked option outside the narrow select
     assert.ok(/id="linked-help"[^>]*>[^<]*sent[^<]*received/.test(html));
   }
 });
+
+test("a wallet-free example comes before the data note and the withdrawal form", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  const example = html.indexOf('data-example="same"');
+  const form = html.indexOf('id="token"');
+  const intro = html.slice(html.indexOf("<main>"), example);
+  assert.ok(example > 0 && form > example);
+  assert.strictEqual(intro.match(/example\b/gi).length, 1, "one prompt to try the first example");
+  assert.match(intro, /same address/i);
+  assert.match(intro, /try an example.*no wallet/i);
+  const note = html.slice(example, form);
+  assert.match(note, /events and balances/i);
+  assert.match(note, /payment link.*AnomaPay/);
+});
