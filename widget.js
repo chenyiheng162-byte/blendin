@@ -123,16 +123,17 @@
       why.append(el("p", "Paying someone? Do not withdraw: send to their Pay Address inside AnomaPay, and the amount never appears on the public chain.", "mut"));
 
     const first = options[0] && !thin ? options[0].parts[0] : plan.destination === "new" && r.level === "blends in better" ? plan.withdraw : undefined;
-    const open = el("a", first ? `Copy ${fmt(first)} and open AnomaPay` : "Open AnomaPay", "btn");
+    const canCopy = first && typeof navigator.clipboard?.writeText === "function";
+    const open = el("a", canCopy ? `Copy ${fmt(first)} and open AnomaPay` : "Open AnomaPay", "btn");
     open.href = "https://anomapay.app/enter"; open.target = "_blank"; open.rel = "noopener noreferrer";
-    if (first && navigator.clipboard) open.addEventListener("click", () => navigator.clipboard.writeText(String(first)).then(
+    if (canCopy) open.addEventListener("click", () => navigator.clipboard.writeText(String(first)).then(
       () => open.after(el("p", `Copied ${fmt(first)}.`, "mut")),
       // Never fail silently: the clipboard may still hold something else.
       () => open.after(el("p", `Copy failed: type ${fmt(first)} yourself in AnomaPay.`, "medium"))));
     // The copied number is the amount that should arrive, not the amount to ask for.
     const copied = first ? el("p", `${fmt(first)} ${plan.token} is the amount that should arrive` +
       (plan.token === "USDT" || plan.token === "USDC" ? `; ask for about 0.02 to 0.03 ${plan.token} more to cover the fee.` : ".") +
-      (navigator.clipboard ? "" : ` Copying is not available here: type ${fmt(first)} yourself.`), "mut") : null;
+      (canCopy ? "" : ` Copying is not available here: type ${fmt(first)} yourself.`), "mut") : null;
     // With a good result the hand-off is in sight; otherwise it follows the reasons and the alternatives.
     // No hand-off at all for the depositing or a linked address: an "Open AnomaPay" button beside
     // "changing the amount will not help" invites carrying on with the very withdrawal warned about.
