@@ -34,25 +34,24 @@
     return `${ORIGIN}/personal/pay/${encode58([...decode58(payAddress), ...new TextEncoder().encode(`${token}|${amount}`)])}`;
   }
 
+  const claimPath = /^\/([a-z]+\/)?(claim|red-envelope)\/./;
   // What a pasted link is: { kind: "request", payAddress, token, amount }, or kind "claim", "foreign", "broken" or "none".
   // A foreign link says why: reason "protocol" (http, not https), "credentials" (a user name or password
   // in the link) or "host" (somewhere else). Callers rebuild a request link with build() from the parsed
   // fields instead of opening the pasted text, so any query or fragment pasted with it is dropped.
   function read(text, isValid) {
-    // A link is often copied without "https://". Read it the same way, so a claim link is still called out.
-    // Claim links are usually shared inside a message ("here you go: https://…"): look at every word too.
-    const words = text.split(/\s+/);
-    // A word may carry something in front of the link ("<", "链接："): read it from where the link starts.
-    for (const word of words) {
-      const at = word.search(/https?:\/\/|(www\.)?anomapay\.app\//i);
-      const link = at < 0 ? "" : word.slice(at);
-      if (link && link !== text && read(link, isValid).kind === "claim") return { kind: "claim" };
+    // People paste whole messages. Only the claim warning applies to an embedded link.
+    // A payment request still has to pass the checks below as a single URL.
+    const links = /(?:https?:\/\/|^|[^\w./-])(?:www\.)?anomapay\.app(\/\S+)/gi;
+    for (const [, path] of text.matchAll(links)) {
+      if (claimPath.test(path.split(/[?#]/, 1)[0])) return { kind: "claim" };
     }
+    // A link is often copied without "https://". Read it the same way, so a claim link is still called out.
     let url;
     try { url = new URL(/^(www\.)?anomapay\.app\//i.test(text) ? `https://${text}` : text); } catch { return { kind: "none" }; }
     if (!/^https?:$/.test(url.protocol)) return { kind: "none" };
     // A claim link on AnomaPay's own domain is called out however it is written: clearing it can only help.
-    if (/^(www\.)?anomapay\.app$/.test(url.hostname) && /^\/([a-z]+\/)?(claim|red-envelope)\/./.test(url.pathname)) return { kind: "claim" };
+    if (/^(www\.)?anomapay\.app$/.test(url.hostname) && claimPath.test(url.pathname)) return { kind: "claim" };
     if (url.protocol !== "https:") return { kind: "foreign", host: url.host, reason: "protocol" };
     if (url.username || url.password) return { kind: "foreign", host: url.host, reason: "credentials" };
     if (url.origin !== ORIGIN) return { kind: "foreign", host: url.host, reason: "host" };

@@ -135,3 +135,42 @@ test("token labels carry their event count, and the two Check buttons are told a
   assert.match(html, /Amount that will arrive \(after fees\)/);
   assert.match(html, /Snapshot only \(no network\)/);
 });
+
+test("checking a message containing a claim link clears the pasted text and shows the warning", () => {
+  set("payee", "Gift: <https://anomapay.app/personal/claim/abc>");
+  byId("paycheck").fire("click");
+  assert.strictEqual(byId("payee").value, "");
+  assert.match(byId("payresult").textContent, /claim link/);
+  assert.strictEqual(byId("payresult").querySelector("a"), null);
+});
+
+test("repeated checks share a pending refresh, even after a failure or a stale success", async () => {
+  byId("snapshotonly").checked = true;
+  byId("snapshotonly").fire("change");
+  set("destination", "new");
+  set("withdraw", "10");
+  byId("go").fire("click");
+  let reads = 0;
+  LiveRead.read = () => new Promise((resolve) => { reads++; arrive = resolve; });
+  byId("snapshotonly").checked = false;
+  byId("snapshotonly").fire("change");
+  arrive({ ok: false, reason: "no node answered" });
+  await tick();
+  const retry = () => byId("result").all().find((n) => n.textContent === "Retry live read");
+  assert.ok(retry());
+  retry().fire("click");
+  byId("go").fire("click");
+  assert.strictEqual(reads, 2);
+  assert.strictEqual(retry(), undefined, "no second retry while the first is running");
+  assert.match(byId("livenote").textContent, /Reading newer/);
+  const old = { ok: true, at: Date.now() - 610000, events: BLENDIN_DATA.events, toTs: now, toBlock: 3 };
+  arrive(old);
+  await tick();
+  byId("go").fire("click");
+  byId("go").fire("click");
+  assert.strictEqual(reads, 3);
+  arrive({ ...old, at: Date.now() });
+  await tick();
+  byId("go").fire("click");
+  assert.strictEqual(reads, 3, "fresh results are reused");
+});

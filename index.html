@@ -19,33 +19,42 @@ button.alt{background:#0d1017;color:var(--fg);border:1px solid var(--line);margi
 #result{scroll-margin:12px}.verdict{font-size:24px;font-weight:700;margin:16px 0 6px}li{margin:6px 0}summary:focus-visible{outline:2px solid var(--acc);outline-offset:2px}.high{color:var(--bad)}.medium{color:var(--mid)}.ok{color:var(--acc)}
 table{width:100%;border-collapse:collapse;font-size:14px}td,th{border-top:1px solid var(--line);padding:8px 6px;text-align:left;vertical-align:top}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.stats b{display:block;font-size:26px}a{color:var(--acc)}
+.fields{grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}
+@media(max-width:480px){
+  td,th{padding:8px 2px;overflow-wrap:anywhere}
+  table{font-size:13px}
+  #popular th:nth-child(n+3){width:30%}
+  #popular th:nth-child(-n+2),#popular td{white-space:nowrap}
+}
 </style>
 </head>
 <body>
 <main>
 <h1>Will your AnomaPay withdrawal stand out?</h1>
-<p><b>It checks where the money is going, not only how much:</b> sending a withdrawal back to the address that deposited undoes the privacy, whatever the amount.</p>
-<p class="mut">AnomaPay hides transfers inside its shielded pool. Money going <em>in</em> and coming <em>out</em> is still public. Press an example below, no wallet. What you type stays here unless you open a payment link, which hands it to AnomaPay. Public nodes are asked only for events and balances. <a href="https://github.com/chenyiheng162-byte/blendin">Source code</a> · <a href="pitch.mp4">Video</a></p>
+<p><b>The destination matters.</b> AnomaPay shields transfers inside the pool. Deposits and withdrawals are public, and using the same address links them.</p>
+<p class="mut"><a href="https://github.com/chenyiheng162-byte/blendin">Source code</a> · <a href="pitch.mp4">Video</a></p>
 
 <section>
 <h2>Check a withdrawal</h2>
-<p class="mut">Try an example, then your own numbers. Most get "Be careful": deposits are few.</p>
+<p class="mut">Try an example. No wallet needed.</p>
 <div class="grid examples" id="examples">
 <button type="button" class="alt" data-example="same">Back to the same address</button>
 <button type="button" class="alt" data-example="odd">An odd amount, 2 hours later</button>
 <button type="button" class="alt" data-example="better">A better way out</button>
 </div>
-<div class="grid">
+<p class="mut">Public nodes supply events and balances. What you type stays here unless you open a payment link, which sends its details to AnomaPay.</p>
+<div class="grid fields">
 <div><label for="token">Token</label><select id="token"></select></div>
-<div><label for="destination">Where will it go? (required)</label><select id="destination"><option value="">Choose</option><option value="same">The address I deposited from</option><option value="linked">An address that has sent or received with it</option><option value="new">A new address with no link to it</option></select></div>
+<div><label for="destination">Where will it go? (required)</label><select id="destination" aria-describedby="linked-help"><option value="">Choose</option><option value="same">My deposit address</option><option value="linked">A linked address</option><option value="new">A new, unlinked address</option></select>
+<p class="mut" id="linked-help">A linked address has sent funds to the address you deposited from or received funds from it.</p></div>
 <div><label for="withdraw">Amount that will arrive (after fees)</label><input id="withdraw" inputmode="decimal" placeholder="e.g. 137.42"><p class="mut">What lands at the new address, and what the chain shows. You ask for a little more: USDT and USDC withdrawals have arrived about 0.02 to 0.03 short.</p></div>
 <div><label for="deposit">Your deposit (optional)</label><input id="deposit" inputmode="decimal" placeholder="e.g. 137.42"></div>
 <div><label for="hours">Hours since you deposited (optional)</label><input id="hours" inputmode="decimal" placeholder="e.g. 2"></div>
 </div>
 <button id="go" type="button">Check withdrawal</button>
 <div id="result" aria-live="polite"></div>
-<p class="mut">When the page loads it reads AnomaPay's forwarder events made since the snapshot, and the contracts' USDT and USDC balances, from public BNB Chain RPC nodes (bsc.api.pocket.network, bsc-rpc.publicnode.com, bsc-dataseed.bnbchain.org). They see your IP address, which site is asking and which blocks are read; no request contains your amounts or addresses.</p>
-<p class="mut"><label for="snapshotonly" style="display:inline"><input id="snapshotonly" type="checkbox" style="width:auto"> Snapshot only (no network)</label> — count only the saved snapshot and ask no node anything. The same choice is in the address as <code>?snapshot=1</code>, for a link that never phones out. Off by default.</p>
+<p class="mut">By default the page reads AnomaPay's forwarder events made since the snapshot, and the contracts' USDT and USDC balances, from public BNB Chain RPC nodes (bsc.api.pocket.network, bsc-rpc.publicnode.com, bsc-dataseed.bnbchain.org). They see your IP address, which site is asking and which blocks are read; no request contains your amounts or addresses.</p>
+<p class="mut"><label for="snapshotonly" style="display:inline"><input id="snapshotonly" type="checkbox" style="width:auto"> Snapshot only (no network)</label> — stop asking nodes for updates. Open the page with <code>?snapshot=1</code> to skip live reads from the start. <span id="snapshotstatus" role="status" class="medium"></span></p>
 <p class="mut">BlendIn never touches your funds: you withdraw in AnomaPay itself. See how a wallet could show this warning on its own screen in the <a href="demo/withdraw.html">demo withdraw screen</a>.</p>
 </section>
 

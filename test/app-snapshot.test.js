@@ -104,3 +104,29 @@ test("after a live read the over-pool check uses the balance read with those eve
   byId("snapshotonly").fire("change");
   assert.deepStrictEqual([plan.held, plan.heldLive], [1827, false]);
 });
+
+test("the snapshot switch survives a reload through the URL and leaves other parameters alone", () => {
+  const url = new URL("https://example.org/blendin/?lang=en&snapshot-only=1#paying");
+  globalThis.location = url;
+  globalThis.history = {
+    state: { page: 1 },
+    replaceState(state, _, href) {
+      assert.strictEqual(state, this.state);
+      url.href = new URL(href, url).href;
+    }
+  };
+  for (const on of [false, true]) {
+    byId("snapshotonly").checked = on;
+    byId("snapshotonly").fire("change");
+    assert.strictEqual(url.href, "https://example.org/blendin/?lang=en" + (on ? "&snapshot=1" : "") + "#paying");
+  }
+});
+
+test("a blocked URL update still stops new reads in this tab", () => {
+  globalThis.location = new URL("https://example.org/blendin/");
+  globalThis.history = { replaceState() { throw new Error("URL changes blocked"); } };
+  byId("snapshotonly").checked = true;
+  byId("snapshotonly").fire("change");
+  assert.match(byId("snapshotstatus").textContent, /could not update.*reload/i);
+  assert.match(byId("result").textContent, /Snapshot only/);
+});

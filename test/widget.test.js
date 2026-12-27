@@ -171,3 +171,10 @@ test("an over-pool warning says which balance it used", () => {
   assert.match(box.textContent, /2,500 USDT .* held at the last block counted here/);
   assert.doesNotMatch(box.textContent, /in the snapshot counted here/);
 });
+
+test("the hand-off offers to copy an amount only when the clipboard is available", () => {
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: {} });
+  assert.strictEqual(card(accounts(5)).querySelector("a.btn").textContent, "Open AnomaPay");
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: { clipboard: { writeText: async () => {} } } });
+  assert.strictEqual(card(accounts(5)).querySelector("a.btn").textContent, "Copy 10 and open AnomaPay");
+});

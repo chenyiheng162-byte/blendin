@@ -21,8 +21,9 @@
     const ready = plan.destination !== "" && plan.withdraw > 0 && Number.isFinite(plan.withdraw);
     $("done").textContent = "";
     armed = false;
-    // Say what is actually missing: asking for a destination that is already chosen would mislead.
-    $("hint").textContent = plan.destination === "" ? "Choose a destination to see the warning." : "Enter a positive amount, with a dot for decimals, to see the warning.";
+    $("hint").textContent = plan.destination === ""
+      ? "Choose a destination to see the warning."
+      : "Enter a positive amount with a decimal point if needed, for example 1.5.";
     $("hint").hidden = ready;
     const review = ready ? window.BlendInWidget.show($("result"), D.events, plan, D.toTs) : null;
     if (!ready) $("result").replaceChildren();
