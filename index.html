@@ -47,7 +47,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{border-top:1px so
 <div><label for="token">Token</label><select id="token"></select></div>
 <div><label for="destination">Where will it go? (required)</label><select id="destination" aria-describedby="linked-help"><option value="">Choose</option><option value="same">My deposit address</option><option value="linked">A linked address</option><option value="new">A new, unlinked address</option></select>
 <p class="mut" id="linked-help">A linked address has sent funds to the address you deposited from or received funds from it.</p></div>
-<div><label for="withdraw">Amount that will arrive (after fees)</label><input id="withdraw" inputmode="decimal" placeholder="e.g. 137.42"><p class="mut">What lands at the new address, and what the chain shows. You ask for a little more: USDT and USDC withdrawals have arrived about 0.02 to 0.03 short.</p></div>
+<div><label for="withdraw">Amount that will arrive (after fees)</label><input id="withdraw" inputmode="decimal" placeholder="e.g. 137.42"><p class="mut">What lands at the new address, and what the chain shows. You ask for more to cover the fee: small USDT and USDC withdrawals have arrived about 0.01 to 0.03 short, and the fee has a percentage part, so larger ones can cost more.</p></div>
 <div><label for="deposit">Your deposit (optional)</label><input id="deposit" inputmode="decimal" placeholder="e.g. 137.42"></div>
 <div><label for="hours">Hours since you deposited (optional)</label><input id="hours" inputmode="decimal" placeholder="e.g. 2"></div>
 </div>

@@ -109,7 +109,7 @@
       // Say how little of the amount has company, instead of presenting a small part as a solution.
       // Each withdrawal also pays its own fee on top of what arrives, so a split pays it per part.
       const fee = plan.token === "USDT" || plan.token === "USDC"
-        ? ` Each withdrawal also costs a fee of about 0.02 to 0.03 ${plan.token} from the pool, on top of the amount that arrives: ask for the arriving amount plus the fee, and a split pays that fee once per part.`
+        ? ` Each withdrawal also costs a fee from the pool, on top of the amount that arrives. Small ones have arrived about 0.01 to 0.03 ${plan.token} short; the fee has a percentage part, so a larger one can cost more. Check the fee AnomaPay shows; a split pays a fee once per part.`
         : "";
       why.append(el("b", thin
         ? `The crowd is thin: only ${fmt(most)} of ${fmt(plan.withdraw)} ${plan.token} can leave in amounts that pass this check`
@@ -132,7 +132,7 @@
       () => open.after(el("p", `Copy failed: type ${fmt(first)} yourself in AnomaPay.`, "medium"))));
     // The copied number is the amount that should arrive, not the amount to ask for.
     const copied = first ? el("p", `${fmt(first)} ${plan.token} is the amount that should arrive` +
-      (plan.token === "USDT" || plan.token === "USDC" ? `; ask for about 0.02 to 0.03 ${plan.token} more to cover the fee.` : ".") +
+      (plan.token === "USDT" || plan.token === "USDC" ? `; ask for more to cover the fee (small withdrawals have arrived about 0.01 to 0.03 ${plan.token} short, larger ones can cost more).` : ".") +
       (canCopy ? "" : ` Copying is not available here: type ${fmt(first)} yourself.`), "mut") : null;
     // With a good result the hand-off is in sight; otherwise it follows the reasons and the alternatives.
     // No hand-off at all for the depositing or a linked address: an "Open AnomaPay" button beside

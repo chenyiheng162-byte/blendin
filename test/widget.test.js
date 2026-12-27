@@ -122,12 +122,12 @@ test("a good result has no empty list under Why", () => {
 test("suggestions say amounts arrive, each part pays its own fee, and a little more can pass", () => {
   const box = card(accounts(6, 1), plan({ withdraw: 0.9718, deposit: 1 }));
   assert.match(box.textContent, /Take out a little more, so 0\.98 USDT arrives \(0\.0082 more than planned\)/);
-  assert.match(box.textContent, /Each withdrawal also costs a fee of about 0\.02 to 0\.03 USDT from the pool, on top of the amount that arrives/);
-  assert.match(box.textContent, /0\.98 USDT is the amount that should arrive; ask for about 0\.02 to 0\.03 USDT more/);
+  assert.match(box.textContent, /Each withdrawal also costs a fee from the pool, on top of the amount that arrives\. Small ones have arrived about 0\.01 to 0\.03 USDT short; the fee has a percentage part/);
+  assert.match(box.textContent, /0\.98 USDT is the amount that should arrive; ask for more to cover the fee \(small withdrawals have arrived about 0\.01 to 0\.03 USDT short, larger ones can cost more\)/);
   assert.doesNotMatch(box.textContent, /no smaller amount/);
   const split = card(accounts(6, 1), plan({ withdraw: 1.99, hoursSinceDeposit: 1 }));
   assert.match(split.textContent, /1 \+ 0\.98 USDT arriving, one at a time on different days/);
-  assert.match(split.textContent, /a split pays that fee once per part/);
+  assert.match(split.textContent, /a split pays a fee once per part/);
 });
 
 test("an amount above the snapshot pool balance stands out with that reason in sight", () => {
@@ -177,4 +177,14 @@ test("the hand-off offers to copy an amount only when the clipboard is available
   assert.strictEqual(card(accounts(5)).querySelector("a.btn").textContent, "Open AnomaPay");
   Object.defineProperty(globalThis, "navigator", { configurable: true, value: { clipboard: { writeText: async () => {} } } });
   assert.strictEqual(card(accounts(5)).querySelector("a.btn").textContent, "Copy 10 and open AnomaPay");
+});
+
+test("the fee wording never promises the small fee for any amount: it has a percentage part", () => {
+  // A good result copies an amount; a fingerprint one lists alternatives. Both talk about the fee.
+  const good = card(accounts(5, 1000), plan({ withdraw: 1000 }));
+  const odd = card(accounts(5, 1000), plan({ withdraw: 2137.42 }));
+  for (const box of [good, odd]) {
+    assert.match(box.textContent, /larger (one|ones) can cost more/);
+    assert.doesNotMatch(box.textContent, /a fee of about 0\.02|ask for about/);
+  }
 });
