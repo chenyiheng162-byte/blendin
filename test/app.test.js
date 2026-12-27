@@ -135,3 +135,11 @@ test("token labels carry their event count, and the two Check buttons are told a
   assert.match(html, /Amount that will arrive \(after fees\)/);
   assert.match(html, /Snapshot only \(no network\)/);
 });
+
+test("checking a message containing a claim link clears the pasted text and shows the warning", () => {
+  set("payee", "Gift: <https://anomapay.app/personal/claim/abc>");
+  byId("paycheck").fire("click");
+  assert.strictEqual(byId("payee").value, "");
+  assert.match(byId("payresult").textContent, /claim link/);
+  assert.strictEqual(byId("payresult").querySelector("a"), null);
+});
