@@ -147,7 +147,6 @@
       retry.addEventListener("click", () => {
         retry.disabled = true;
         note.textContent = "Retrying the live read...";
-        reading = undefined;
         pool = undefined;
         readNewer();
       });
@@ -165,20 +164,22 @@
     return (url, init) => (mine === generation ? fetch(url, init) : Promise.reject(new Error("switched to snapshot only")));
   };
   const readNewer = () => {
-    if (snapshotOnly()) return Promise.resolve();
-    if (newer?.ok && Date.now() - newer.at > 600000) reading = undefined;
+    if (snapshotOnly() || (newer?.ok && Date.now() - newer.at <= 600000)) return Promise.resolve();
+    if (reading) return reading;
     const mine = generation;
-    return (reading ||= window.LiveRead.read(D, net()).then((r) => {
-    if (mine !== generation) return;
-    // A failed re-read keeps the last good one, so the line under the result matches the data being counted.
-    if (r.ok) now = newer = r;
-    else { reading = undefined; if (!newer?.ok) newer = r; }
-    drawCrowd();
-    if (shown) render(shown);
-  }));
+    if (!newer?.ok) newer = undefined; // Hide the old failure and Retry button during a retry.
+    reading = window.LiveRead.read(D, net()).then((r) => {
+      if (mine !== generation) return;
+      reading = undefined;
+      // A failed refresh keeps the last good result and its timestamp.
+      if (r.ok) now = newer = r;
+      else if (!newer?.ok) newer = r;
+      drawCrowd();
+      if (shown) render(shown);
+    });
+    return reading;
   };
-  // Read once per page load, with the same request whatever is typed. If it fails, the line stays hidden
-  // and the next check tries again.
+  // On failure show the saved balance when available and retry on the next check.
   let pool;
   const readPool = () => (pool ||= window.PoolShare.balances(D.forwarders, net())
     .then((held) => { if (!held) pool = undefined; return held && { ...held, at: new Date() }; }));
