@@ -188,11 +188,14 @@
     const line = el("p", "", "mut");
     line.id = "poolshare";
     $("sameday").after(line);
-    // The line never just disappears: live balance if it can be read, else the snapshot's held
-    // balance with its date, else a placeholder saying the share is unavailable.
+    // The line never just disappears: live balance if it can be read, else the balance the verdict above
+    // is judged against (read with the newer events, or the snapshot's) with its date, else a placeholder
+    // saying the share is unavailable. PoolShare reads USDT and USDC only, so other tokens end up here.
     const snapshot = () => {
-      const held = B.snapshotHeld(D, token);
-      const note = `saved snapshot to ${new Date(D.toTs * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC; ${snapshotOnly() ? "snapshot only, no network" : "live balance not read"}`;
+      const { held, heldLive } = B.countedHeld(D, snapshotOnly() ? undefined : newer, token);
+      const utc = (ts) => `${new Date(ts * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC`;
+      const note = heldLive ? `read from the chain at the last block counted here, ${utc(newer.toTs)}`
+        : `saved snapshot to ${utc(D.toTs)}; ${snapshotOnly() ? "snapshot only, no network" : "live balance not read"}`;
       line.textContent = window.PoolShare.share(withdraw, held, token, null, note) ||
         "Pool share unavailable: no balance for this token in the snapshot, and the live balance could not be read.";
     };

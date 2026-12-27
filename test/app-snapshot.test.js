@@ -130,3 +130,23 @@ test("a blocked URL update still stops new reads in this tab", () => {
   assert.match(byId("snapshotstatus").textContent, /could not update.*reload/i);
   assert.match(byId("result").textContent, /Snapshot only/);
 });
+
+test("the pool share line of a token read with the events uses that balance, not the snapshot's", async () => {
+  // PoolShare reads USDT and USDC only: for any other token the live read's balance is the one to show.
+  const XAN = "0x7427bd9542e64d1ac207a540cfce194b7390a07f";
+  BLENDIN_DATA.tokens[XAN] = ["XAN", 18];
+  BLENDIN_DATA.held[XAN] = String(5000n * 10n ** 18n);
+  byId("token").value = "XAN";
+  byId("destination").value = "new";
+  byId("withdraw").value = "100";
+  byId("snapshotonly").checked = false;
+  byId("snapshotonly").fire("change");
+  byId("go").fire("click");
+  arrive({ ok: true, at: Date.now(), events: BLENDIN_DATA.events, toTs: now, toBlock: 9, added: 0, checked: true, held: { [XAN]: 80n * 10n ** 18n } });
+  await tick();
+  assert.match(byId("result").textContent, /more than the 80 XAN held .*read from the chain at the last block counted here/);
+  assert.doesNotMatch(byId("result").textContent, /5,000 XAN|live balance not read/);
+  byId("snapshotonly").checked = true;
+  byId("snapshotonly").fire("change");
+  assert.match(byId("result").textContent, /2\.0% of the 5,000 XAN .*snapshot only, no network/);
+});
