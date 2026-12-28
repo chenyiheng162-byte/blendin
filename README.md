@@ -161,7 +161,7 @@ To record it again (Node 22 or later, Chrome and ffmpeg): `node scripts/video.mj
 
 ## Keeping the snapshot fresh
 
-`.github/workflows/refresh.yml` is scheduled every six hours; GitHub often starts it late or skips a slot (about three runs a day from 24 to 28 December). A run aims to keep the gap the browser has to read small: fetch the new blocks, `verify.py`, the tests, then commit `data.js` and
+`.github/workflows/refresh.yml` is scheduled every six hours; GitHub often starts it late or skips a slot (three runs a day on 25, 26 and 27 December). A run aims to keep the gap the browser has to read small: fetch the new blocks, `verify.py`, the tests, then commit `data.js` and
 request a Pages build. A failed check leaves the old snapshot in place, and the page shows a warning once the snapshot
 is two or more days old.
 
