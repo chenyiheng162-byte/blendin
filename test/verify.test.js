@@ -1,0 +1,76 @@
+const test = require("node:test");
+const assert = require("node:assert");
+const { spawnSync } = require("node:child_process");
+const path = require("node:path");
+const fs = require("node:fs");
+const os = require("node:os");
+
+// refresh.yml publishes a new data.js only if scripts/verify.py exits 0. Here the chain is one token with a
+// deposit of 5 and a withdrawal of 2; fetch.py builds the snapshot from it and `spoil` then damages something.
+const verify = (t, spoil = "pass") => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "blendin-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return spawnSync("python3", ["-B", "-c", `
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import fetch
+
+def log(kind, n, raw):
+    topics = [kind + "0" * 56, "0x" + "11" * 32, "0x" + "22" * 32]
+    return {"address": fetch.CURRENT, "topics": topics, "data": hex(raw), "blockNumber": hex(n),
+            "blockTimestamp": hex(fetch.START_TS + n - fetch.START_BLOCK), "transactionHash": hex(n), "logIndex": "0x0"}
+
+head = fetch.START_BLOCK + 100
+chain = [log(fetch.WRAPPED, head - 2, 5 * 10 ** 18), log(fetch.UNWRAPPED, head - 1, 2 * 10 ** 18)]
+
+def call(url, method, params):
+    if method == "eth_getLogs":
+        return [x for x in chain if int(params[0]["fromBlock"], 16) <= int(x["blockNumber"], 16) <= int(params[0]["toBlock"], 16)]
+    if method == "eth_getBlockByNumber":
+        return {"timestamp": hex(fetch.START_TS + 100)}
+    what, to = params[0]["data"][:10], params[0].get("data", "")[-40:]
+    if what == "0x95d89b41":
+        return "0x" + "20".rjust(64, "0") + "4".rjust(64, "0") + b"USDT".hex().ljust(64, "0")
+    if what == "0x313ce567":
+        return "0x12"
+    return hex(3 * 10 ** 18 if to == fetch.CURRENT[2:].lower() else 0)
+
+fetch.call = call
+fetch.time.sleep = lambda s: None
+state = {"head": head, "logs": list(chain)}
+data = fetch.build(state)
+${spoil}
+with open("state.json", "w") as f:
+    json.dump(state, f)
+with open("data.js", "w") as f:
+    f.write("window.BLENDIN_DATA=" + json.dumps(data) + ";\\n")
+import verify
+sys.argv = ["verify.py"]
+verify.main()
+`, path.resolve(__dirname, "..", "scripts")], { cwd: dir, encoding: "utf8" });
+};
+
+test("verify.py passes a snapshot that matches the chain", (t) => {
+  const r = verify(t);
+  assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /rows checked 2, mismatches 0/);
+  assert.match(r.stdout, /balance USDT: .* OK/);
+});
+
+test("verify.py fails a snapshot with a row the chain does not have", (t) => {
+  const r = verify(t, 'data["events"][0][3] = 6.0');
+  assert.strictEqual(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /MISMATCH/);
+});
+
+test("verify.py fails a snapshot with wrong starting balances", (t) => {
+  const r = verify(t, 'data["held"] = {k: "1" for k in data["held"]}');
+  assert.strictEqual(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /held balances at the last block DIFFERENT/);
+});
+
+test("verify.py fails when a log was never collected", (t) => {
+  const r = verify(t, 'state["logs"].pop(); data["events"].pop()');
+  assert.strictEqual(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /balance USDT: .* DIFFERENT/);
+});
