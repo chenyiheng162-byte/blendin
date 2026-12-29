@@ -174,3 +174,27 @@ test("repeated checks share a pending refresh, even after a failure or a stale s
   byId("go").fire("click");
   assert.strictEqual(reads, 3, "fresh results are reused");
 });
+
+test("a read repeated after ten minutes asks for the pool balances again", async () => {
+  let balance = 100; // what a node answers right now
+  PoolShare.balances = async () => ({ USDT: balance });
+  PoolShare.share = (amount, held) => (held ? `share of ${held}` : "");
+  LiveRead.read = () => new Promise((resolve) => { arrive = resolve; });
+  set("token", "USDT");
+  byId("go").fire("click");
+  // Start from the snapshot, then one read that is already old.
+  for (const on of [true, false]) { byId("snapshotonly").checked = on; byId("snapshotonly").fire("change"); }
+  arrive({ ok: true, at: Date.now() - 610000, events: BLENDIN_DATA.events, toTs: now, toBlock: 3 });
+  await tick();
+  assert.match(byId("result").textContent, /share of 100/);
+  balance = 200;
+  byId("go").fire("click");
+  await tick();
+  assert.match(byId("result").textContent, /share of 200/, "not the balance from before the new read");
+  arrive({ ok: true, at: Date.now(), events: BLENDIN_DATA.events, toTs: now, toBlock: 4 });
+  await tick();
+  balance = 300;
+  byId("go").fire("click");
+  await tick();
+  assert.match(byId("result").textContent, /share of 200/, "a fresh read keeps its balances");
+});

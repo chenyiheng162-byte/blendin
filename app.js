@@ -174,6 +174,7 @@
     if (reading) return reading;
     const mine = generation;
     if (!newer?.ok) newer = undefined; // Hide the old failure and Retry button during a retry.
+    else pool = undefined; // Reading again after ten minutes: the pool balances are as old as the events.
     reading = window.LiveRead.read(D, net()).then((r) => {
       if (mine !== generation) return;
       reading = undefined;
