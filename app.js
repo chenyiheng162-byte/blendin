@@ -7,9 +7,12 @@
   const tokens = [...new Set(D.events.map((e) => e[2]))]
     .sort((a, b) => D.events.filter((e) => e[2] === b).length - D.events.filter((e) => e[2] === a).length);
   // The event count is on the label: a token with one event in the data cannot offer much company.
+  const tokenLabel = (t, events) => {
+    const n = events.filter((e) => e[2] === t).length;
+    return `${t} (${n} event${n === 1 ? "" : "s"})`;
+  };
   for (const t of tokens) {
-    const n = D.events.filter((e) => e[2] === t).length;
-    const option = el("option", `${t} (${n} event${n === 1 ? "" : "s"})`);
+    const option = el("option", tokenLabel(t, D.events));
     option.value = t;
     $("token").append(option);
   }
@@ -97,6 +100,8 @@
     const age = Math.floor((Date.now() / 1000 - now.toTs) / B.DAY);
     $("age").textContent = age >= 2 ? `The data counted here is ${age} days old. Nothing after ${day(now.toTs)} is counted, so treat a good result with extra care.` : "";
     $("stats").replaceChildren();
+    // The counts in the token list cover the same events as the totals below.
+    for (const option of $("token").children) option.textContent = tokenLabel(option.value, now.events);
     $("popular").tBodies[0].replaceChildren();
     const deps = now.events.filter((e) => e[1] === 0).length;
     for (const [n, label] of [[deps, "deposits"], [now.events.length - deps, "withdrawals"], [new Set(now.events.map((e) => e[4])).size, "distinct accounts"]]) {

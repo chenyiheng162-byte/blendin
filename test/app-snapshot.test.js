@@ -57,11 +57,14 @@ test("turning the switch off reads live, and on again returns to the snapshot", 
   byId("snapshotonly").checked = false;
   byId("snapshotonly").fire("change");
   assert.strictEqual(reads, 1);
-  arrive({ ok: true, at: Date.now(), events: BLENDIN_DATA.events, toTs: now, toBlock: 3, added: 0, checked: true });
+  const newer = BLENDIN_DATA.events.concat([[now, 0, "USDT", 10, 2]]);
+  arrive({ ok: true, at: Date.now(), events: newer, toTs: now, toBlock: 3, added: 1, checked: true });
   await tick();
   assert.match(byId("result").textContent, /Counting newer events/);
+  assert.strictEqual(byId("token").children[0].textContent, "USDT (2 events)", "the token list counts what the totals count");
   byId("snapshotonly").checked = true;
   byId("snapshotonly").fire("change");
+  assert.strictEqual(byId("token").children[0].textContent, "USDT (1 event)");
   assert.match(byId("result").textContent, /Snapshot only \(no network\)/);
   byId("go").fire("click");
   await tick();

@@ -14,6 +14,12 @@ test("the four-column crowd table allows its long headings to wrap on small scre
   assert.ok(/td,th\s*\{[^}]*overflow-wrap:\s*anywhere/.test(html));
 });
 
+// A pasted link's host name is shown in the warning, and a lookalike host can be one very long word.
+test("long words in a result or payment warning wrap instead of widening the page", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  assert.ok(/#result,#payresult\{overflow-wrap:anywhere\}/.test(html));
+});
+
 test("small screens keep each token and amount intact", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
   assert.ok(/#popular td\s*\{[^}]*white-space:\s*nowrap/.test(html));
