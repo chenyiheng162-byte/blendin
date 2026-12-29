@@ -102,7 +102,8 @@ def collect(budget, st):
 
 
 def token_info(addr):
-    for url, _, _ in RPCS * 3:
+    for i in range(10):  # as patient as retry(): the public nodes often refuse for a while after many requests
+        url = RPCS[i % len(RPCS)][0]
         try:
             raw = call(url, "eth_call", [{"to": addr, "data": "0x95d89b41"}, "latest"])
             dec = int(call(url, "eth_call", [{"to": addr, "data": "0x313ce567"}, "latest"]), 16)
@@ -110,7 +111,7 @@ def token_info(addr):
             n = int.from_bytes(data[32:64], "big")
             return data[64:64 + n].decode("utf-8", "replace")[:12], dec
         except Exception:
-            time.sleep(1)
+            time.sleep(1 + i)
     raise RuntimeError("token metadata unavailable: " + addr)
 
 
