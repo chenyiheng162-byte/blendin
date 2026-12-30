@@ -135,6 +135,15 @@ test("snapshot starts at the forwarder's deployment and holds no swap forwarder 
   assert.ok(D.dropped.swap > 0);
   assert.ok(D.events.every((e, i) => i === 0 || e[5] >= D.events[i - 1][5]));
 });
+test("the README's 24 December counts are what stats.js prints for those events", () => {
+  const readme = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "README.md"), "utf8").replace(/\s+/g, " ");
+  const out = require("node:child_process").execFileSync(process.execPath,
+    [require("node:path").join(__dirname, "..", "scripts", "stats.js"), "141300094"], { encoding: "utf8" });
+  const match = B.matchStats(FIRST.events, 0.01);
+  assert.ok(readme.includes(`${match.one} withdrawals match earlier deposits from exactly one account, ${match.many} from several accounts, ${match.none} from none`));
+  assert.ok(out.includes(`{ total: ${match.total}, none: ${match.none}, one: ${match.one}, many: ${match.many} }`), out);
+  assert.match(out, /events 139: 38 deposits, 101 withdrawals, 74 accounts/);
+});
 test("1 USDT arriving as 0.98 has company, like 1", () => {
   assert.strictEqual(FIRST.events.length, 139);
   const depositors = (withdraw) => B.review(FIRST.events, plan({ withdraw }), FIRST.toTs).depositors;

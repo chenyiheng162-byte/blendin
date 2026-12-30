@@ -112,7 +112,8 @@ From the forwarder's first block on 19 November 2026 to 24 December 2026 (35.1 d
 refresh they are newer than the ones written here.
 
 - **14 of the 101 withdrawals went back to an address that had deposited earlier**, involving 5 accounts.
-- 6 withdrawals match exactly one earlier deposit by amount (within 1%, or 0.03 for USDT and USDC), 7 match several, 88 match none.
+- By amount (within 1%, or 0.03 for USDT and USDC), 7 withdrawals match earlier deposits from exactly one account, 6 from
+  several accounts, 88 from none.
 - Left out: 40 swap events (the other side is AnomaPay's `GenericCallForwarder`, `0xd6809e7f...2bcc`; all 20 such
   transactions unwrap one token and wrap another), 12 forwarder migration events and 25 very small test amounts.
 - Checking every USDT amount from 0.1 to 1000 in steps of 0.1 (new address, no deposit given): 2 "blends in better",
@@ -138,11 +139,13 @@ and still warns when a single account deposited just the amount you ask about an
 
 Asked about each of the 100 withdrawals again (new address, against the 24 December snapshot), 25 verdicts change. 19 go
 from "be careful" to "blends in better": an amount such as 0.98 has the same five depositors as 1. 6 go to "would stand
-out". `node scripts/stats.js` prints the counts.
+out". `node scripts/stats.js 141300094` prints the counts for that snapshot's events (not this comparison with the earlier
+1% rule).
 
 ## Reproduce
 
     node scripts/stats.js                 # counts for the current data.js, which changes after each refresh
+    node scripts/stats.js 141300094       # the same for the events up to the 24 December snapshot, as quoted above
     node --test                           # Node 20 or later, and Python 3 for test/fetch.test.js and test/verify.test.js
     python3 scripts/fetch.py 1500         # rebuild data.js; resumable, run again until it finishes
     python3 scripts/verify.py             # after fetch.py: look every row up again, then reconcile balances

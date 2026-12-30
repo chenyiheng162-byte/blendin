@@ -1,8 +1,17 @@
-// Print every number quoted in README.md and the submission from data.js. Usage: node scripts/stats.js
+// Print the event counts quoted in README.md and the submission from data.js.
+// Usage: node scripts/stats.js [LAST_BLOCK]  (README quotes the events up to block 141300094)
 const B = require("../core.js");
 global.window = {};
 require("../data.js");
-const D = global.window.BLENDIN_DATA, iso = (t) => new Date(t * 1000).toISOString().slice(0, 16) + "Z";
+let D = global.window.BLENDIN_DATA;
+if (process.argv[2]) {
+  const last = Number(process.argv[2]);
+  const events = D.events.filter((e) => e[5] <= last);
+  if (!events.length) throw new Error("no events up to block " + process.argv[2]);
+  // data.js only counts what it left out, and dates the end, for the whole snapshot.
+  D = { ...D, events, toBlock: last, toTs: events.at(-1)[0] + 1, dropped: "not known for a part of the snapshot" };
+}
+const iso = (t) => new Date(t * 1000).toISOString().slice(0, 16) + "Z";
 const deposits = D.events.filter((e) => e[1] === 0).length;
 console.log(`window ${iso(D.fromTs)} to ${iso(D.toTs)} (${((D.toTs - D.fromTs) / B.DAY).toFixed(1)} days), blocks ${D.fromBlock} to ${D.toBlock}`);
 console.log(`events ${D.events.length}: ${deposits} deposits, ${D.events.length - deposits} withdrawals, ${new Set(D.events.map((e) => e[4])).size} accounts`);
