@@ -24,7 +24,12 @@ def main():
         for log in retry("eth_getLogs", [{"fromBlock": hex(block), "toBlock": hex(block), "address": fetch.FORWARDERS}]):
             _, kind, token, account, raw = fetch.parse(log)
             if token not in meta:
-                meta[token] = fetch.token_info(token)
+                try:
+                    meta[token] = fetch.token_info(token)
+                except fetch.NotAToken:
+                    meta[token] = None
+            if meta[token] is None:
+                continue
             raw_name, dec = meta[token]
             # data.tokens is in order of first appearance, so the names taken before this one are known.
             before = list(data["tokens"])
@@ -58,8 +63,17 @@ def main():
         elif kind == fetch.UNWRAPPED and account == current:
             net[token] = net.get(token, 0) + raw
     for token, expected in net.items():
-        held = int(retry("eth_call", [{"to": token, "data": "0x70a08231" + current[2:].rjust(64, "0")}, hex(st["head"])]), 16)
-        name, dec = meta.get(token) or fetch.token_info(token)
+        try:
+            held = int(fetch.ask(token, "0x70a08231" + current[2:].rjust(64, "0"), hex(st["head"])), 16)
+        except fetch.NotAToken:
+            if token in data["tokens"]:
+                raise
+            print("balance %s: the contract does not answer, not counted" % token)
+            continue
+        try:
+            name, dec = meta.get(token) or fetch.token_info(token)
+        except fetch.NotAToken:
+            name, dec = token, 0
         print("balance %s: events say %s, chain says %s %s" % (name, expected / 10 ** dec, held / 10 ** dec, "OK" if held == expected else "DIFFERENT"))
         bad += held != expected
     sys.exit(1 if bad else 0)

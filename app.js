@@ -118,7 +118,7 @@
     $("fee").textContent = f.two ? `Withdrawals can arrive a little short. ${f.two} of ${f.total} in USDT and USDC are exactly 0.02 below a whole number, the last on ${new Date(f.lastTwo * 1000).toISOString().slice(0, 10)}. Later gaps vary: on 22 December 2026 an address that had put in 1 USDT received 0.9718. An observer can allow for that, so this check does too: it also counts deposits up to 0.03 larger than what you take out.` : "";
     const u = B.reuse(now.events);
     $("reuse").textContent = `${u.back} of ${u.withdrawals} withdrawals went back to an address that had deposited earlier, involving ${u.accounts} account(s). Those can be linked without looking at amounts. The sample is small and a few active accounts can dominate it.`;
-    $("dropped").textContent = `Left out: ${D.dropped.swap} events where the other side is AnomaPay's generic-call forwarder (used for swaps), ${D.dropped.migration} forwarder migration events and ${D.dropped.dust} very small test amounts.`;
+    $("dropped").textContent = `Left out: ${D.dropped.swap} events where the other side is AnomaPay's generic-call forwarder (used for swaps), ${D.dropped.migration} forwarder migration events and ${D.dropped.dust} very small test amounts${D.dropped.unreadable ? `, and ${D.dropped.unreadable} events of contracts that do not answer as tokens` : ""}.`;
   };
   drawCrowd();
 

@@ -7,7 +7,7 @@ const os = require("node:os");
 
 // refresh.yml publishes a new data.js only if scripts/verify.py exits 0. Here the chain is one token with a
 // deposit of 5 and a withdrawal of 2; fetch.py builds the snapshot from it and `spoil` then damages something.
-const verify = (t, spoil = "pass") => {
+const verify = (t, spoil = "pass", extra = "pass") => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "blendin-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   return spawnSync("python3", ["-B", "-c", `
@@ -36,6 +36,7 @@ def call(url, method, params):
     return hex(3 * 10 ** 18 if to == fetch.CURRENT[2:].lower() else 0)
 
 fetch.call = call
+${extra}
 fetch.time.sleep = lambda s: None
 state = {"head": head, "logs": list(chain)}
 data = fetch.build(state)
@@ -79,4 +80,19 @@ test("verify.py fails a snapshot that counts another token under USDT's name", (
   const r = verify(t, 'data["tokens"] = {k: ["USDT", 18] for k in data["tokens"]}; data["events"] = [e[:2] + ["USDT"] + e[3:] for e in data["events"]]');
   assert.strictEqual(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stdout, /MISMATCH/);
+});
+
+test("verify.py passes a snapshot that left out a contract which does not answer as a token", (t) => {
+  const r = verify(t, "pass", `
+odd = "0x" + "cc" * 20
+chain.append(log(fetch.WRAPPED, head - 3, 1))
+chain[-1]["topics"][1] = "0x" + odd[2:].rjust(64, "0")
+def refusing(url, method, params):
+    if method == "eth_call" and params[0]["to"] == odd:
+        raise ValueError("execution reverted")
+    return call(url, method, params)
+fetch.call = refusing`);
+  assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /rows checked 2, mismatches 0/);
+  assert.match(r.stdout, /does not answer, not counted/);
 });

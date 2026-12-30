@@ -15,8 +15,9 @@ FORWARDERS = [CURRENT, LEGACY]
 SWAP = "0xd6809e7fee86a353986ddda268d081559b722bcc"  # AnomaPay swap forwarder
 START_BLOCK = 134566344  # first block with code at CURRENT
 START_TS = 1795119680  # its timestamp, 2026-11-19 20:21:20 UTC
-# The real stablecoins. The forwarder takes any token address, and anyone can name a token "USDT".
-REAL = {"0x55d398326f99059ff775485246999027b3197955": "USDT", "0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d": "USDC"}
+# The real tokens behind the common names. The forwarder takes any token address, and anyone can name a token "USDT".
+REAL = {"0x55d398326f99059ff775485246999027b3197955": "USDT", "0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d": "USDC",
+        "0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c": "WBNB"}
 WRAPPED = "0xa2012c47"
 UNWRAPPED = "0x913c7ddd"
 
@@ -103,18 +104,36 @@ def collect(budget, st):
     return sum(b - a + 1 for a, b in gaps(st["head"], merged, 10 ** 9))
 
 
-def token_info(addr):
-    for i in range(10):  # as patient as retry(): the public nodes often refuse for a while after many requests
-        url = RPCS[i % len(RPCS)][0]
+class NotAToken(Exception):
+    """The contract itself cannot answer: asking again will not help."""
+
+
+def ask(to, data, block="latest"):
+    """eth_call on a token, as patient as retry(): the public nodes often refuse for a while after many requests.
+    NotAToken needs four answers that the call reverted or returned nothing."""
+    refused = 0
+    for i in range(10):
         try:
-            raw = call(url, "eth_call", [{"to": addr, "data": "0x95d89b41"}, "latest"])
-            dec = int(call(url, "eth_call", [{"to": addr, "data": "0x313ce567"}, "latest"]), 16)
-            data = bytes.fromhex(raw[2:])
-            n = int.from_bytes(data[32:64], "big")
-            return data[64:64 + n].decode("utf-8", "replace")[:12], dec
-        except Exception:
-            time.sleep(1 + i)
-    raise RuntimeError("token metadata unavailable: " + addr)
+            result = call(RPCS[i % len(RPCS)][0], "eth_call", [{"to": to, "data": data}, block])
+            if result == "0x":
+                refused += 1
+            elif result is not None:
+                return result
+        except Exception as e:
+            refused += "execution reverted" in str(e) or "invalid opcode" in str(e)
+        if refused >= 4:
+            raise NotAToken(to)
+        time.sleep(1 + i)
+    raise RuntimeError("RPC failed: eth_call on " + to)
+
+
+def token_info(addr):
+    raw, dec = ask(addr, "0x95d89b41"), int(ask(addr, "0x313ce567"), 16)
+    if dec > 255:  # not a uint8; 10 ** dec would never finish
+        raise NotAToken(addr)
+    data = bytes.fromhex(raw[2:])
+    n = int.from_bytes(data[32:64], "big")
+    return data[64:64 + n].decode("utf-8", "replace")[:12], dec
 
 
 def parse(log):
@@ -155,13 +174,13 @@ def block_time(number):
 
 def held(tokens, block):
     """Raw amount of each token the two forwarders hold together at `block`, as strings (too big for JSON numbers)."""
-    return {token: str(sum(int(retry("eth_call", [{"to": token, "data": "0x70a08231" + f[2:].lower().rjust(64, "0")}, hex(block)]), 16)
+    return {token: str(sum(int(ask(token, "0x70a08231" + f[2:].lower().rjust(64, "0"), hex(block)), 16)
                            for f in FORWARDERS)) for token in tokens}
 
 
 def build(st):
-    ids, tokens, events, seen = {}, {}, [], set()
-    dropped = collections.Counter(swap=0, migration=0, dust=0)
+    ids, tokens, balances, events, seen = {}, {}, {}, [], set()
+    dropped = collections.Counter(swap=0, migration=0, dust=0, unreadable=0)
     for log in sorted(st["logs"], key=lambda x: (int(x["blockNumber"], 16), int(x["logIndex"], 16))):
         key = (log["transactionHash"], log["logIndex"])
         if key in seen or log["topics"][0][:10] not in (WRAPPED, UNWRAPPED):
@@ -173,8 +192,18 @@ def build(st):
             dropped[why] += 1
             continue
         if token not in tokens:
-            name, dec = token_info(token)
-            tokens[token] = (label(token, name, [t[0] for t in tokens.values()]), dec)
+            # Anyone can deposit a contract that reverts here; it must not stop the snapshot for everyone else.
+            try:
+                name, dec = token_info(token)
+                balances.update(held([token], st["head"]))
+                tokens[token] = (label(token, name, [t[0] for t in tokens.values() if t]), dec)
+            except NotAToken:
+                if token in REAL:
+                    raise
+                tokens[token] = None
+        if tokens[token] is None:
+            dropped["unreadable"] += 1
+            continue
         symbol, dec = tokens[token]
         amount = raw / 10 ** dec
         if amount < (0.01 if symbol in ("USDT", "USDC") else 0.00001):
@@ -183,8 +212,8 @@ def build(st):
         events.append([int(log["blockTimestamp"], 16), 0 if kind == WRAPPED else 1, symbol, amount,
                        ids.setdefault(account, len(ids)), int(log["blockNumber"], 16)])
     return {"chain": "BNB Smart Chain", "forwarders": FORWARDERS, "fromBlock": START_BLOCK, "toBlock": st["head"],
-            "fromTs": START_TS, "toTs": block_time(st["head"]), "dropped": dict(dropped), "tokens": {a.lower(): list(v) for a, v in tokens.items()},
-            "held": held([a.lower() for a in tokens], st["head"]),
+            "fromTs": START_TS, "toTs": block_time(st["head"]), "dropped": dict(dropped), "tokens": {a: list(v) for a, v in tokens.items() if v},
+            "held": balances,
             "accounts": [tag(a) for a in ids], "events": events}
 
 
