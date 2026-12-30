@@ -25,6 +25,13 @@ test("small screens keep each token and amount intact", () => {
   assert.ok(/#popular td\s*\{[^}]*white-space:\s*nowrap/.test(html));
 });
 
+// With "anywhere" a narrow phone squeezed the first column until it read "Deposi / t".
+test("small screens do not cut words apart in the who-sees-what table", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  assert.match(html, /<table id="who">/);
+  assert.match(html, /#who th,#who td\{overflow-wrap:normal\}/);
+});
+
 test("the withdrawal fields have more room than the example buttons", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
   assert.ok(/class="grid fields">\s*<div><label for="token">/.test(html));

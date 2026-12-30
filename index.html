@@ -25,6 +25,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{border-top:1px so
   table{font-size:13px}
   #popular th:nth-child(n+3){width:30%}
   #popular th:nth-child(-n+2),#popular td{white-space:nowrap}
+  #who th,#who td{overflow-wrap:normal}
 }
 </style>
 </head>
@@ -86,7 +87,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{border-top:1px so
 
 <section>
 <h2>Who sees what</h2>
-<table>
+<table id="who">
 <tr><th>Step</th><th>Anyone reading the chain</th><th>AnomaPay's services</th></tr>
 <tr><td>Deposit (shield)</td><td class="high">Your address, the token, the amount, the time</td><td>Transaction details</td></tr>
 <tr><td>Transfer inside the pool</td><td class="ok">Not the sender, receiver, token or amount</td><td class="medium">The proving service temporarily sees sender, receiver, asset and amount. It cannot spend your funds.</td></tr>
