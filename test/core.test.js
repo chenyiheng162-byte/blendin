@@ -123,17 +123,21 @@ test("suggestions never exceed the amount and pass the same check", () => {
   }
 });
 
-// The published snapshot itself.
+// The published snapshot itself. refresh.yml runs these tests on each new data.js and publishes only if they pass,
+// so what is asserted about particular amounts looks at the 24 December 2026 events alone: what people do
+// on chain later must not stop the refresh.
 global.window = {};
 require("../data.js");
 const D = global.window.BLENDIN_DATA;
+const FIRST = { events: D.events.filter((e) => e[5] <= 141300094), toTs: 1798097927 };
 test("snapshot starts at the forwarder's deployment and holds no swap forwarder events", () => {
   assert.ok(D.fromTs <= Date.UTC(2026, 10, 20) / 1000);
   assert.ok(D.dropped.swap > 0);
   assert.ok(D.events.every((e, i) => i === 0 || e[5] >= D.events[i - 1][5]));
 });
 test("1 USDT arriving as 0.98 has company, like 1", () => {
-  const depositors = (withdraw) => B.review(D.events, plan({ withdraw }), D.toTs).depositors;
+  assert.strictEqual(FIRST.events.length, 139);
+  const depositors = (withdraw) => B.review(FIRST.events, plan({ withdraw }), FIRST.toTs).depositors;
   assert.ok(depositors(1) >= 5 && depositors(0.98) >= 5);
 });
 test("every amount the page recommends passes its own check", () => {
@@ -143,25 +147,28 @@ test("every amount the page recommends passes its own check", () => {
 });
 test("the snapshot gives more than one verdict between 0.1 and 1000 USDT", () => {
   const seen = new Set();
-  for (let i = 1; i <= 10000; i++) seen.add(B.review(D.events, plan({ withdraw: i / 10 }), D.toTs).level);
+  for (let i = 1; i <= 10000; i++) seen.add(B.review(FIRST.events, plan({ withdraw: i / 10 }), FIRST.toTs).level);
   assert.ok(seen.has("be careful") && seen.size > 1);
 });
 test("the 137.42 round trip stays red and never says the amount points to nobody", () => {
-  const flags = B.review(D.events, plan({ withdraw: 137.42, deposit: 137.42 }), D.toTs).flags;
-  assert.ok(flags.every((f) => !f.text.includes("points to nobody")));
-  assert.strictEqual(B.review(D.events, plan({ withdraw: 137.42, deposit: 137.42 }), D.toTs).level, "stands out");
+  const r = B.review(FIRST.events, plan({ withdraw: 137.42, deposit: 137.42 }), FIRST.toTs);
+  assert.ok(r.flags.every((f) => !f.text.includes("points to nobody")));
+  assert.strictEqual(r.level, "stands out");
 });
 
 test("an amount above what the pool held in the snapshot stands out", () => {
+  // In token units, not the raw integer in data.js. How large the pool is today is up to the people using it.
   const held = B.snapshotHeld(D, "USDT");
-  assert.ok(held > 1000 && held < 100000, `snapshot USDT held ${held}`);
-  const r = B.review(D.events, plan({ withdraw: 1000000, held }), D.toTs);
+  assert.ok(held >= 0 && held < 1e12, `snapshot USDT held ${held}`);
+  assert.strictEqual(B.snapshotHeld({ held: { a: "2500000000000000000000" }, tokens: { a: ["USDT", 18] } }, "USDT"), 2500);
+  const pool = 2500;
+  const r = B.review(D.events, plan({ withdraw: 1000000, held: pool }), D.toTs);
   assert.strictEqual(r.level, "stands out");
   assert.strictEqual(r.flags.find((f) => f.level === "high").id, "over-pool");
   assert.match(r.flags[0].text, /more than the [\d,]+(\.\d+)? USDT .* held in the snapshot/);
   // Without a held figure, or below it, no such flag.
   assert.ok(!B.review(D.events, plan({ withdraw: 1000000 }), D.toTs).flags.some((f) => f.id === "over-pool"));
-  assert.ok(!B.review(D.events, plan({ withdraw: 1, held }), D.toTs).flags.some((f) => f.id === "over-pool"));
+  assert.ok(!B.review(D.events, plan({ withdraw: 1, held: pool }), D.toTs).flags.some((f) => f.id === "over-pool"));
   assert.strictEqual(B.snapshotHeld(D, "NOPE"), undefined);
   assert.strictEqual(B.snapshotHeld({}, "USDT"), undefined);
 });
