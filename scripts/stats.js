@@ -14,6 +14,7 @@ if (process.argv[2]) {
 const iso = (t) => new Date(t * 1000).toISOString().slice(0, 16) + "Z";
 const deposits = D.events.filter((e) => e[1] === 0).length;
 console.log(`window ${iso(D.fromTs)} to ${iso(D.toTs)} (${((D.toTs - D.fromTs) / B.DAY).toFixed(1)} days), blocks ${D.fromBlock} to ${D.toBlock}`);
+if (process.argv[2]) console.log("that end is the last event, not the snapshot's end, so the days can be fewer than the README's");
 console.log(`events ${D.events.length}: ${deposits} deposits, ${D.events.length - deposits} withdrawals, ${new Set(D.events.map((e) => e[4])).size} accounts`);
 console.log("left out", D.dropped);
 console.log("USDT and USDC withdrawals just below a whole number (0.02 / 0.01), last at 0.02", B.feeMarks(D.events));
