@@ -169,6 +169,23 @@ test("verify.py still passes its own data.js after taking a token out of `held`"
   assert.doesNotMatch(r.stdout, /held balances at the last block DIFFERENT/);
 });
 
+test("verify.py reads a token's transfers again before taking it out of `held`", (t) => {
+  // The straight transfer of 1 is missing from the first answer about it only.
+  const r = verify(t, "pass", `${transfers("3 * 10 ** 18 + 1", "fetch.REAL = {}")}
+seen = []
+def flaky(url, method, params):
+    out = node(url, method, params)
+    if method == "eth_getLogs" and "topics" in params[0] and any(x["transactionHash"] == "0xd0" for x in out):
+        seen.append(1)
+        if len(seen) == 1:
+            return [x for x in out if x["transactionHash"] != "0xd0"]
+    return out
+fetch.call = flaky`);
+  assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /OK \(1e-18 sent without an event\)/);
+  assert.notDeepStrictEqual(r.data.held, {});
+});
+
 test("verify.py does not let data.js leave USDT out of the balance check", (t) => {
   const r = verify(t, 'data["unchecked"] = list(data["tokens"]); data["held"] = {}', 'fetch.REAL = {"0x" + "11" * 20: "USDT"}');
   assert.strictEqual(r.status, 1, r.stdout + r.stderr);

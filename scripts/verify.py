@@ -115,6 +115,13 @@ def main():
         verdict = "OK"
         if held != expected:
             extra, missed = unexplained(st, token, explained)
+            if not missed and extra != held - expected and token not in fetch.REAL and token not in st.get("reread", []):
+                # A node can leave logs out of an answer without an error. Before a token is taken out of
+                # `held`, read all its transfers once more (once only: it is a long read).
+                for side in ("out", "in"):
+                    del st["transfers"][token + " " + side]
+                st.setdefault("reread", []).append(token)
+                extra, missed = unexplained(st, token, explained)
             if extra == held - expected:
                 verdict = "OK (%s sent without an event)" % (extra / 10 ** dec)
             elif missed or token in fetch.REAL:
