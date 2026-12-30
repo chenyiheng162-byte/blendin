@@ -15,6 +15,8 @@ FORWARDERS = [CURRENT, LEGACY]
 SWAP = "0xd6809e7fee86a353986ddda268d081559b722bcc"  # AnomaPay swap forwarder
 START_BLOCK = 134566344  # first block with code at CURRENT
 START_TS = 1795119680  # its timestamp, 2026-11-19 20:21:20 UTC
+# The real stablecoins. The forwarder takes any token address, and anyone can name a token "USDT".
+REAL = {"0x55d398326f99059ff775485246999027b3197955": "USDT", "0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d": "USDC"}
 WRAPPED = "0xa2012c47"
 UNWRAPPED = "0x913c7ddd"
 
@@ -135,6 +137,18 @@ def tag(address):
     return hashlib.sha256(address.lower().encode()).hexdigest()[:8]
 
 
+def label(address, symbol, taken):
+    """The name a token is counted under. Events are matched by this name, so no two tokens may share one:
+    a token borrowing USDT, USDC or an earlier token's name gets its address added."""
+    if address in REAL:
+        return REAL[address]
+    plain = "".join(c for c in symbol if " " <= c <= "~").strip()
+    used = {t.upper() for t in [*taken, *REAL.values()]}
+    if plain == symbol and plain and plain.upper() not in used:
+        return symbol
+    return "%s (%s..%s)" % (plain or "token", address[:6], address[-4:])
+
+
 def block_time(number):
     return int(retry("eth_getBlockByNumber", [hex(number), False])["timestamp"], 16)
 
@@ -159,7 +173,8 @@ def build(st):
             dropped[why] += 1
             continue
         if token not in tokens:
-            tokens[token] = token_info(token)
+            name, dec = token_info(token)
+            tokens[token] = (label(token, name, [t[0] for t in tokens.values()]), dec)
         symbol, dec = tokens[token]
         amount = raw / 10 ** dec
         if amount < (0.01 if symbol in ("USDT", "USDC") else 0.00001):

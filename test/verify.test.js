@@ -74,3 +74,9 @@ test("verify.py fails when a log was never collected", (t) => {
   assert.strictEqual(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stdout, /balance USDT: .* DIFFERENT/);
 });
+
+test("verify.py fails a snapshot that counts another token under USDT's name", (t) => {
+  const r = verify(t, 'data["tokens"] = {k: ["USDT", 18] for k in data["tokens"]}; data["events"] = [e[:2] + ["USDT"] + e[3:] for e in data["events"]]');
+  assert.strictEqual(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /MISMATCH/);
+});

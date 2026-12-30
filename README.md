@@ -177,7 +177,8 @@ Opening the hosted page contacts its web host and, by default, public RPC nodes 
 
 Address, amount and timing heuristics only. The browser trusts public nodes: the balance check
 catches a left-out event that changes a balance, but not nodes that agree on a false story, nor who deposited. The heuristics do not break AnomaPay's cryptography and cannot prove that two events
-belong together, and a good result is not a guarantee. BNB Chain only. Without a successful live read the check is only
+belong together, and a good result is not a guarantee. BNB Chain only. The forwarder takes any token, so only the real USDT and USDC contracts are counted under
+those names; a token borrowing one of them, or an earlier token's name, is listed with its address. Without a successful live read the check is only
 as new as the last successful refresh. The pool share line is a size comparison, not a privacy measure. Sums of
 several deposits or withdrawals are not analysed. Whether your receiving address is linked to your depositing one is
 your own answer; BlendIn does not check it. Independent project, not affiliated with AnomaPay or Anoma. Built with AI

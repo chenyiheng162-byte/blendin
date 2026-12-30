@@ -41,3 +41,22 @@ print(*fetch.token_info("0x" + "bb" * 20))
 `, path.join(__dirname, "..", "scripts")], { encoding: "utf8" });
   assert.strictEqual(out.trim(), "WBNB 18");
 });
+
+test("a token that borrows USDT's name is not counted as USDT", () => {
+  const out = execFileSync("python3", ["-B", "-c", `
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import fetch
+real, fake, spaced, xan, xan2 = list(fetch.REAL)[0], "0x" + "bb" * 20, "0x" + "cc" * 20, "0x" + "dd" * 20, "0x" + "ee" * 20
+names = {real: "USDT", fake: "usdt", spaced: "USDT\\u200b", xan: "XAN", xan2: "XAN"}
+fetch.token_info = lambda a: (names[a], 18)
+fetch.block_time = lambda n: fetch.START_TS
+fetch.held = lambda tokens, block: {}
+logs = [{"address": fetch.CURRENT, "topics": [fetch.WRAPPED, "0x" + t[2:].rjust(64, "0"), "0x" + "22" * 32], "data": hex(10 ** 18),
+         "blockNumber": hex(n), "blockTimestamp": "0x1", "transactionHash": hex(n), "logIndex": "0x0"}
+        for n, t in enumerate([fake, spaced, real, xan, xan2])]
+print(json.dumps([e[2] for e in fetch.build({"head": 9, "logs": logs})["events"]]))
+`, path.join(__dirname, "..", "scripts")], { encoding: "utf8" });
+  assert.deepStrictEqual(JSON.parse(out),
+    ["usdt (0xbbbb..bbbb)", "USDT (0xcccc..cccc)", "USDT", "XAN", "XAN (0xeeee..eeee)"]);
+});

@@ -25,7 +25,11 @@ def main():
             _, kind, token, account, raw = fetch.parse(log)
             if token not in meta:
                 meta[token] = fetch.token_info(token)
-            name, dec = meta[token]
+            raw_name, dec = meta[token]
+            # data.tokens is in order of first appearance, so the names taken before this one are known.
+            before = list(data["tokens"])
+            before = before[:before.index(token)] if token in before else before
+            name = fetch.label(token, raw_name, [data["tokens"][t][0] for t in before])
             found |= (name == symbol and raw / 10 ** dec == amount and kind == (fetch.UNWRAPPED if direction else fetch.WRAPPED)
                       and data["accounts"][account_id] == fetch.tag(account) and data["tokens"].get(token) == [name, dec]
                       and int(log["blockTimestamp"], 16) == ts and not fetch.excluded(log["address"].lower(), kind, account))
