@@ -74,7 +74,9 @@ def main():
             print("MISMATCH", block, symbol, amount)
     print("rows checked %d, mismatches %d" % (len(rows), bad))
     # The browser compares newer events with these balances, so they have to be right.
-    same = fetch.held(list(data["tokens"]), data["toBlock"]) == data["held"]
+    # data.unchecked: tokens an earlier run took out of `held` (see above); never USDT, USDC or WBNB.
+    skipped = set(data.get("unchecked", [])) - set(fetch.REAL)
+    same = fetch.held([t for t in data["tokens"] if t not in skipped], data["toBlock"]) == data["held"]
     print("held balances at the last block", "OK" if same else "DIFFERENT")
     bad += not same
 
@@ -128,6 +130,7 @@ def main():
         if any(token in data["held"] for token in unchecked):
             for token in unchecked:
                 data["held"].pop(token, None)
+            data["unchecked"] = unchecked
             with open("data.js", "w") as f:
                 f.write("window.BLENDIN_DATA=" + json.dumps(data, separators=(",", ":")) + ";\n")
     sys.exit(1 if bad else 0)

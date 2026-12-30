@@ -7,7 +7,7 @@ const os = require("node:os");
 
 // refresh.yml publishes a new data.js only if scripts/verify.py exits 0. Here the chain is one token with a
 // deposit of 5 and a withdrawal of 2; fetch.py builds the snapshot from it and `spoil` then damages something.
-const verify = (t, spoil = "pass", extra = "pass") => {
+const verify = (t, spoil = "pass", extra = "pass", runs = 1) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "blendin-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const r = spawnSync("python3", ["-B", "-c", `
@@ -47,7 +47,12 @@ with open("data.js", "w") as f:
     f.write("window.BLENDIN_DATA=" + json.dumps(data) + ";\\n")
 import verify
 sys.argv = ["verify.py"]
-verify.main()
+for i in range(${runs}):
+    try:
+        verify.main()
+    except SystemExit as e:
+        if e.code or i == ${runs} - 1:
+            raise
 `, path.resolve(__dirname, "..", "scripts")], { cwd: dir, encoding: "utf8" });
   if (fs.existsSync(path.join(dir, "data.js"))) {
     r.data = JSON.parse(fs.readFileSync(path.join(dir, "data.js"), "utf8").replace(/^[^=]*=|;\s*$/g, ""));
@@ -156,4 +161,16 @@ test("verify.py takes another token with a made-up balance out of \`held\` and p
   assert.strictEqual(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /left unchecked/);
   assert.deepStrictEqual(r.data.held, {});
+});
+
+test("verify.py still passes its own data.js after taking a token out of `held`", (t) => {
+  const r = verify(t, "pass", transfers("4 * 10 ** 18", "fetch.REAL = {}"), 2);
+  assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+  assert.doesNotMatch(r.stdout, /held balances at the last block DIFFERENT/);
+});
+
+test("verify.py does not let data.js leave USDT out of the balance check", (t) => {
+  const r = verify(t, 'data["unchecked"] = list(data["tokens"]); data["held"] = {}', 'fetch.REAL = {"0x" + "11" * 20: "USDT"}');
+  assert.strictEqual(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /held balances at the last block DIFFERENT/);
 });
