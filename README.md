@@ -150,7 +150,10 @@ out". `node scripts/stats.js` prints the counts.
 `verify.py` also re-reads the balances the browser starts its check from (`held` in `data.js`). `fetch.py` uses free public nodes and the Python standard library; a first full run takes over an hour and they
 rate-limit. On the 24 December snapshot `verify.py` looked up all 139 rows again with 0 mismatches, and for each of the 14 tokens in the
 logs, deposits minus withdrawals plus migrated balances equalled the forwarder's on-chain balance. That second check
-needs the `state.json` written by `fetch.py`.
+needs the `state.json` written by `fetch.py`. Tokens sent straight to the forwarder make no event, so where the two
+differ, `verify.py` reads that token's Transfer logs and receipts: they must account for the whole difference, or the
+run fails (for tokens other than USDT, USDC and WBNB whose balance does not follow its own transfers, the balance
+check is dropped instead).
 
 Rebuild the SDK bundle: `cd demo && npm ci && npm run build`. `demo/sdk.bundle.js` contains
 `@anomaorg/anoma-app-sdk` ([Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0)) and its dependencies, each under
@@ -179,7 +182,8 @@ Address, amount and timing heuristics only. The browser trusts public nodes: the
 catches a left-out event that changes a balance, but not nodes that agree on a false story, nor who deposited. The heuristics do not break AnomaPay's cryptography and cannot prove that two events
 belong together, and a good result is not a guarantee. BNB Chain only. The forwarder takes any token, so only the real USDT, USDC and WBNB contracts are counted under
 those names; a token borrowing one of them, or an earlier token's name, is listed with its address. A contract that does
-not answer as a token (no symbol, decimals or balance) is left out. Without a successful live read the check is only
+not answer as a token (no symbol, decimals or balance) is left out. A token sent straight to the forwarder after the
+last refresh makes the live read fail its balance check until the next refresh. Without a successful live read the check is only
 as new as the last successful refresh. The pool share line is a size comparison, not a privacy measure. Sums of
 several deposits or withdrawals are not analysed. Whether your receiving address is linked to your depositing one is
 your own answer; BlendIn does not check it. Independent project, not affiliated with AnomaPay or Anoma. Built with AI

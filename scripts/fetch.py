@@ -57,7 +57,9 @@ def gaps(head, done, size):
     return out
 
 
-def collect(budget, st):
+def collect(budget, st, query=None):
+    """Read the logs `query` asks for (default: the forwarders') over the blocks st["done"] does not cover yet."""
+    query = query or {"address": FORWARDERS}
     done, lock, start = [tuple(x) for x in st["done"]], threading.Lock(), time.time()
     todo = collections.deque((a, b, 0) for a, b in gaps(st["head"], done, max(size for _, size, _ in RPCS)))
 
@@ -72,7 +74,7 @@ def collect(budget, st):
                     todo.appendleft((a + size, b, fails))
                     b = a + size - 1
             try:
-                logs = call(url, "eth_getLogs", [{"fromBlock": hex(a), "toBlock": hex(b), "address": FORWARDERS}])
+                logs = call(url, "eth_getLogs", [{"fromBlock": hex(a), "toBlock": hex(b), **query}])
                 if not isinstance(logs, list):  # a node without old history answers null: the range is not read
                     raise ValueError("no log list")
                 with lock:

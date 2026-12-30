@@ -10,7 +10,7 @@ const os = require("node:os");
 const verify = (t, spoil = "pass", extra = "pass") => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "blendin-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  return spawnSync("python3", ["-B", "-c", `
+  const r = spawnSync("python3", ["-B", "-c", `
 import json, sys
 sys.path.insert(0, sys.argv[1])
 import fetch
@@ -49,6 +49,10 @@ import verify
 sys.argv = ["verify.py"]
 verify.main()
 `, path.resolve(__dirname, "..", "scripts")], { cwd: dir, encoding: "utf8" });
+  if (fs.existsSync(path.join(dir, "data.js"))) {
+    r.data = JSON.parse(fs.readFileSync(path.join(dir, "data.js"), "utf8").replace(/^[^=]*=|;\s*$/g, ""));
+  }
+  return r;
 };
 
 test("verify.py passes a snapshot that matches the chain", (t) => {
@@ -70,11 +74,6 @@ test("verify.py fails a snapshot with wrong starting balances", (t) => {
   assert.match(r.stdout, /held balances at the last block DIFFERENT/);
 });
 
-test("verify.py fails when a log was never collected", (t) => {
-  const r = verify(t, 'state["logs"].pop(); data["events"].pop()');
-  assert.strictEqual(r.status, 1, r.stdout + r.stderr);
-  assert.match(r.stdout, /balance USDT: .* DIFFERENT/);
-});
 
 test("verify.py fails a snapshot that counts another token under USDT's name", (t) => {
   const r = verify(t, 'data["tokens"] = {k: ["USDT", 18] for k in data["tokens"]}; data["events"] = [e[:2] + ["USDT"] + e[3:] for e in data["events"]]');
@@ -95,4 +94,66 @@ fetch.call = refusing`);
   assert.strictEqual(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /rows checked 2, mismatches 0/);
   assert.match(r.stdout, /does not answer, not counted/);
+});
+
+// A node that also serves the token's Transfer logs and receipts. \`sent\` is what the forwarder holds.
+const transfers = (sent, more = "") => `
+TRANSFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"
+token = "0x" + "11" * 20
+for x in chain:
+    x["topics"][1] = "0x" + token[2:].rjust(64, "0")
+me = "0x" + fetch.CURRENT[2:].lower().rjust(64, "0")
+other = "0x" + "33" * 32
+def move(tx, n, src, dst, raw):
+    return {"address": token, "topics": [TRANSFER, src, dst], "data": hex(raw), "blockNumber": hex(n),
+            "transactionHash": tx, "logIndex": "0x1"}
+moves = [move(chain[0]["transactionHash"], head - 2, other, me, 5 * 10 ** 18),
+         move(chain[1]["transactionHash"], head - 1, me, other, 2 * 10 ** 18),
+         move("0xd0", head - 3, other, me, 1)]
+${more}
+def node(url, method, params):
+    if method == "eth_getTransactionReceipt":
+        return {"logs": [x for x in chain + moves if x["transactionHash"] == params[0]]}
+    if method == "eth_getLogs" and "topics" in params[0]:
+        want = params[0]["topics"]
+        return [x for x in moves if int(params[0]["fromBlock"], 16) <= int(x["blockNumber"], 16) <= int(params[0]["toBlock"], 16)
+                and all(w is None or x["topics"][i] == w for i, w in enumerate(want))]
+    if method == "eth_call" and params[0]["data"][:10] == "0x70a08231":
+        return hex(${sent} if params[0]["data"][-40:] == fetch.CURRENT[2:].lower() else 0)
+    return call(url, method, params)
+fetch.call = node`;
+
+test("verify.py passes when the difference is tokens sent straight to the forwarder", (t) => {
+  const r = verify(t, "pass", transfers("3 * 10 ** 18 + 1"));
+  assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /OK \(1e-18 sent without an event\)/);
+});
+
+test("verify.py still fails when the difference is a deposit that was not collected", (t) => {
+  // The third deposit is on the chain and in its receipt, but not among the logs fetch.py collected.
+  const r = verify(t, 'state["logs"].pop(); data["events"].pop()', transfers("3 * 10 ** 18 + 1", `
+chain.insert(1, dict(log(fetch.WRAPPED, head - 3, 1), transactionHash="0xd0"))
+chain[1]["topics"][1] = "0x" + token[2:].rjust(64, "0")
+chain.append(chain.pop(1))`));
+  assert.strictEqual(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /balance USDT: .* DIFFERENT/);
+});
+
+test("verify.py fails when a log was never collected", (t) => {
+  const r = verify(t, 'state["logs"].pop(); data["events"].pop()', transfers("3 * 10 ** 18", "moves.pop()"));
+  assert.strictEqual(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /balance USDT: .* DIFFERENT/);
+});
+
+test("verify.py fails USDT when its transfers do not add up to the balance", (t) => {
+  const r = verify(t, "pass", transfers("4 * 10 ** 18", 'fetch.REAL = {token: "USDT"}'));
+  assert.strictEqual(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /balance USDT: .* DIFFERENT/);
+});
+
+test("verify.py takes another token with a made-up balance out of \`held\` and passes", (t) => {
+  const r = verify(t, "pass", transfers("4 * 10 ** 18", "fetch.REAL = {}"));
+  assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /left unchecked/);
+  assert.deepStrictEqual(r.data.held, {});
 });
