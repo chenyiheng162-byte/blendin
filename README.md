@@ -123,9 +123,9 @@ The sample is small and a few active accounts can dominate it.
 
 ### Withdrawals arrive a little short
 
-- **Until 5 December one gap keeps showing up.** 33 of the 100 USDT and USDC withdrawals are exactly 0.02 below a whole number
+- **Until 5 December one gap keeps showing up.** In this window 33 of the 100 USDT and USDC withdrawals are exactly 0.02 below a whole number
   (0.98 alone 14 times, by 13 accounts), 7 are exactly 0.01 below, 16 are whole and the other 44 are none of these. The last
-  one at 0.02 is from 5 December.
+  one at 0.02 in it is from 5 December (later refreshes have more; the page shows the newest date).
 - **Later it varies.** On 22 December one address put in 1 USDT and received 0.9718 sixteen minutes later. The day before,
   another put in 2 and received 1.9856 after three minutes. Those are short by 0.0282 and 0.0144.
 
@@ -167,7 +167,7 @@ To record it again (Node 22 or later, Chrome and ffmpeg): `node scripts/video.mj
 
 ## Keeping the snapshot fresh
 
-`.github/workflows/refresh.yml` is scheduled every six hours; GitHub often starts it late or skips a slot (three runs a day on 25, 26 and 27 December). A run aims to keep the gap the browser has to read small: fetch the new blocks, `verify.py`, the tests, then commit `data.js` and
+`.github/workflows/refresh.yml` is scheduled every six hours; GitHub often starts it late or skips a slot (two or three runs a day from 25 December 2026 to 1 January 2027). A run aims to keep the gap the browser has to read small: fetch the new blocks, `verify.py`, the tests, then commit `data.js` and
 request a Pages build. A failed check leaves the old snapshot in place, and the page shows a warning once the snapshot
 is two or more days old.
 

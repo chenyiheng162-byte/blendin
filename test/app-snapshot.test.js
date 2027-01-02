@@ -71,6 +71,19 @@ test("turning the switch off reads live, and on again returns to the snapshot", 
   assert.strictEqual(reads, 1, "no further live read once snapshot only is back on");
 });
 
+test("the fee sentence does not call a fixed 2026 example later than the newest 0.02 gap", async () => {
+  byId("snapshotonly").checked = false;
+  byId("snapshotonly").fire("change");
+  // A 0.02 gap newer than the 22 December example, as the refreshed snapshot has.
+  const newer = BLENDIN_DATA.events.concat([[now, 1, "USDT", 9.98, 2]]);
+  arrive({ ok: true, at: Date.now(), events: newer, toTs: now, toBlock: 3, added: 1, checked: true });
+  await tick();
+  assert.match(byId("fee").textContent, /the last on .* Other gaps differ: on 22 December 2026/);
+  assert.doesNotMatch(byId("fee").textContent, /Later/);
+  byId("snapshotonly").checked = true;
+  byId("snapshotonly").fire("change");
+});
+
 test("a live read still under way when the switch goes on is ignored and sends nothing more", async () => {
   let sent = 0;
   globalThis.fetch = async () => { sent++; return {}; };
